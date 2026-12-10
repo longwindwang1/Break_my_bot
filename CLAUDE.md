@@ -63,10 +63,18 @@ and adapt online.
   - **Open:** the Unity side (§13), the main test for v2: there the cautious gait takes v2 at μ 0.1 from 73 % to 89 %.
 - W7 second world model: **JEPA dropped 2026-12-10** (pilots only, never trained to full length; reasons in
   `experiments/w7_jepa_wm/README.md`: 0.29 vs 0.83 key detection at 20k iterations, encoder ignores joint velocities).
-  - **In progress:** its cheapest control A_cov, the deployed ensemble with whitened residuals (Mahalanobis; no new
-    model), vs A on the W7 report splits, 3 model seeds, paired bootstrap, decision rule fixed in advance
-    (`experiments/w7_acov/`). November hint: key detection 0.845 vs 0.833, ice falls with an alarm 56 / 49 % vs 46 / 45 %.
-  - No yaml / ONNX / Unity change unless A_cov passes; the code in `models/world_model_jepa/` stays (`compare.py` is used).
+  - **Done 2026-12-10:** its cheapest control A_cov, the deployed ensemble with whitened residuals (Mahalanobis; no
+    new model), vs A on the W7 report splits (`experiments/w7_acov/`). 3 model seeds; the decision rule was fixed in
+    advance.
+    - **It passes the rule.** Key detection is 0.839 vs 0.825, +1.4 pp, stratified CI [+0.7, +2.1], and both
+      false-alarm guardrails hold.
+    - It also helps on ice: falls with an alarm within 1 s rise by +8 pp, visible and hidden.
+    - **The post-hoc checks weaken the case.**
+      - At a matched 1 false alarm per 10 min the gain is about 0: v1 −0.3, v2 +1.0 pp.
+      - The deceived / truthful pit alarm ratio halves (v1 5.2 → 2.8).
+      - v2's single-foot detection drops by 4.4 pp.
+    - **Not deployed:** this is the user's call. The yaml, `OnlineMonitor` and Unity still use A.
+  - The code in `models/world_model_jepa/` stays (`compare.py` is used).
 - In progress: RGB visible-ice model (W9, `experiments/w9_rgb_ice/`, design `docs/rgb_model_design.md`, yaml `rgb_ice`).
   - **Role:** a 42k-param segmentation net (TinySeg) on the Go2 front camera (320 x 180, 120 deg) replaces terrain-risk's
     privileged visible-ice input (W6: AUROC 0.91 with it, 0.75-0.79 without); projection of the window points into the
