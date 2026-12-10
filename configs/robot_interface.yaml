@@ -253,3 +253,54 @@ terrain_risk:
   # height-only behaviour).
   ice:
     friction: 0.1
+
+rgb_ice:
+  # RGB visible-ice model (W9): segments the front camera image into ground / visible ice / other, and turns it into
+  # terrain_risk's "ice" input, which is otherwise read from the level's privileged ice map. A side model like the
+  # world model: it never produces actions; the deployed slowdown rule (terrain_risk.slowdown) is unchanged.
+  # Design and sources: docs/rgb_model_design.md; Unity spec: docs/unity_handoff.md section 14; reference code:
+  # models/rgb_ice/ (camera.py, project.py); results: experiments/w9_rgb_ice/.
+  camera:
+    mount_link: front_camera
+    mount_xyz: [0.32715, -0.00003, 0.04297]  # m, base frame (URDF go2_description joint front_camera_joint)
+    mount_rpy: [0.0, 0.0, 0.0]               # rad; 0 = optical axis along base +x, as on the robot
+    width: 320
+    height: 180
+    hfov_deg: 120.0           # Go2 front camera: 1280 x 720, 120 deg. Unity Camera.fieldOfView is vertical: 88.51 deg
+    near_m: 0.05
+    # Camera frame = base frame rotated by mount_rpy: x along the optical axis, y left, z up (Isaac axes). Image: RGB,
+    # row 0 at the top, column 0 at the left; pixel (c, r) is centred at (u, v) = (c + 0.5, r + 0.5); square pixels.
+    # A point (X, Y, Z) in the camera frame lands at u = W/2 - f Y / X, v = H/2 - f Z / X, f = (W/2) / tan(hfov/2).
+  rate_hz: 5                  # = 1 / terrain_risk.slowdown.update_period_s
+  classes: [ground, visible_ice, other]   # label / output codes 0, 1, 2; hidden ice looks like ground (0)
+  # Model (export/models/go2_rgb_ice.onnx): input "rgb" [1, 3, height, width] float32 in [0, 1] (RGB, rows as above);
+  # output "probs" [1, 3, height / 4, width / 4] class probabilities. Output cell (a, b) covers image rows 4a..4a+3 and
+  # columns 4b..4b+3; read it at image point (u, v) by bilinear interpolation at (u / 4 - 0.5, v / 4 - 0.5), clamped
+  # to the map (half-pixel convention).
+  # Ice channel for terrain_risk's window (models/rgb_ice/project.py): every rate_hz frame, each window point with its
+  # ray-cast height (terrain_risk.window) is projected into the image. It is observed if X > near_m, it lies inside
+  # the image, and a ray from the camera to the point (terrain and obstacles, not robots) hits nothing closer than
+  # range - (occlusion_tol_m[0] + occlusion_tol_m[1] * range). Observations go into a world-fixed memory grid.
+  projection:
+    occlusion_tol_m: [0.05, 0.02]
+  memory:
+    res: 0.1                  # m; cell (i, j) = (round(x / res), round(y / res)) in the world frame
+    max_age_s: 2.0
+    # A cell keeps P(visible_ice) from its closest observation; a new observation replaces it if its range is <= the
+    # stored range or the stored one is older than max_age_s. Ice input = 1.0 where the stored P > threshold, else 0
+    # (cells never observed: 0, as hidden ice). Reset with the episode.
+  threshold: null             # set after training: max BEV F1 at 0.75-1.2 m ahead on the val split
+  # Posed training frames (Unity data generator): base pose drawn per policy from these quantiles (inverse CDF,
+  # linear between quantiles, independent per quantity), yaw uniform, camera = base pose x mount. Measured on Isaac
+  # Lab walking (models/rgb_ice/pose_stats.py on w6_geo_train: frames >= 1 s from episode start and from a fall,
+  # forward command >= 0.3 m/s; height = base origin z - terrain z directly below; experiments/w9_rgb_ice/pose_stats.json).
+  posed_frames:
+    quantiles: [0.01, 0.05, 0.25, 0.5, 0.75, 0.95, 0.99]
+    v1:
+      base_height_m: [0.1175, 0.197, 0.3287, 0.371, 0.3865, 0.4036, 0.4314]
+      roll_deg: [-30.79, -18.72, -7.77, -1.80, 3.88, 13.41, 33.78]
+      pitch_deg: [-16.00, -8.51, -3.53, -0.66, 3.79, 17.51, 30.98]
+    v2:
+      base_height_m: [0.1548, 0.2654, 0.3467, 0.364, 0.374, 0.4047, 0.4642]
+      roll_deg: [-19.87, -9.79, -1.74, 0.50, 2.69, 11.49, 22.10]
+      pitch_deg: [-31.05, -18.82, -2.41, 0.38, 2.88, 15.16, 25.73]

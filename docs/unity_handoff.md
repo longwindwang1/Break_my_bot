@@ -38,6 +38,7 @@ Working rules that apply to you:
 | W4–5 world model | Trained and exported: `export/models/go2_wm.onnx`, spec in the yaml `world_model`, Unity reference traces `go2_wm*.json`. See §11. Unity side done (2026-11-08): runner, surprisal + CUSUM in C#, ghost, Unity recalibration (`experiments/unity_wm/`) |
 | Terrain-risk ("vision") model, phases 1–2 | Trained and exported: `export/models/go2_terrain_risk.onnx` (height + visible-ice input), spec in the yaml `terrain_risk`, reference windows `go2_terrain_risk.json`. See §12. Needs a ray-cast grid with an ice flag, the ONNX, a HUD heat map, the slowdown trigger (v2: total risk; v1: ice excess) and ice colliders (visible / hidden, §12.5) |
 | W6–8 game | Unity (branch `unity-game`, merged into `main` 2026-12-09): Playground scene, disturbance tools, HUD, ghost, Isaac eval scenarios in Unity (`experiments/unity_eval/`), Claude pilot (`experiments/claude_pilot/`). Open: experiment 1, alarm → cautious gait |
+| RGB visible-ice model (W9) | Linux side done (`models/rgb_ice/`, export + parity tests, yaml `rgb_ice`); no trained model yet. Unity: visible / hidden ice kinds, ice visuals, RGB camera, ray-cast labels and the dataset generator (§14.1–14.5), then the runtime and closed loop (§14.6–14.7, after §12) |
 | W9–10 results | Later |
 
 ## 3. Your task: W3 Unity smoke test
@@ -417,3 +418,162 @@ COM, gains, PGS). Same protocol as Isaac:
 - **Summary:** on the Linux machine after a pull, run `python isaac/closed_loop_summary.py experiments/w8_closed_loop/unity`.
 - **Time:** measure one arm first. World-model inference is about 0.83 ms per robot-step on CPU, so a 1024-robot arm
   spends about 14 min in it. Skip the model in `always` and `oracle-latch`.
+
+## 14. RGB visible-ice model (W9, Unity side)
+A small segmentation net reads the front camera and produces terrain-risk's `ice` input (§12.1), which today comes
+from the level's privileged ice map.
+- **Why.** In Isaac the ice input lifts the fall AUROC on visible ice from 0.75–0.79 to 0.91, and v1's ice-triggered
+  slowdown cut its ice falls by 32 %.
+- **What exists.** The design and sources are in `docs/rgb_model_design.md`, the spec is the yaml `rgb_ice`, and the
+  Linux side is done:
+  - `models/rgb_ice/`: camera model, projection, memory, data reader, training, evaluation, a synthetic smoke renderer;
+  - `export/export_rgb_onnx.py`, `export/test_rgb_parity.py`.
+- **Why Unity.** Images must come from Unity, the renderer the game uses. Isaac's ice is only per-foot friction, with
+  no look at all.
+- **Order.** Do §14.1–14.5 first: they produce the training data, and the Linux machine trains on it on CPU in about
+  30 min. §14.6–14.7 need §12's terrain-risk runner.
+
+### 14.1 Visible and hidden ice in `FrictionZones`
+**Today:**
+- `FrictionZones` has one μ grid at 0.1 m, and no notion of visible or hidden ice.
+- The only visual is the debug overlay. Its colour encodes μ (`MuColour`), it uses Sprites/Default and it is on the
+  Default layer. So a colour lookup recovers μ exactly, and a camera would learn nothing.
+
+**Add:**
+- **Per-cell kind.** A byte grid parallel to the μ grid: 0 none, 1 visible ice, 2 hidden ice.
+  - Painting with μ < `PilotToolbox.IceMu` (0.5) sets 1, or 2 with a "hidden" flag. The friction tool gets a HIDDEN
+    toggle. Other μ values set 0.
+  - Add a `KindAt(world)` accessor. `MuAt` and `FootFrictionDriver` do not change: the physics is the same for both
+    kinds.
+- **Visible ice looks like ice.** Draw a mesh with an ice material (§14.2) on a new layer `IceVisual` (free layers: 3,
+  6, 7, 11+), flush with the ground (a few mm above it, like the overlay). Hidden ice is not drawn.
+- **The debug overlay** moves to a new layer `DebugOverlay`. The player's camera can show it (HUD toggle); the RGB
+  camera never renders it.
+- This is also what §12.5 needs: the ray grid's ice flag is `KindAt(hit) == 1`.
+
+### 14.2 Appearance randomization (`AppearanceRandomizer`, data generator only)
+Everything is procedural (no external assets) and drawn from the frame's seed.
+- **Ground.** Texture families: checker (cell size, two colours), value noise, tiles / stripes, speckle (gravel), with a
+  random tint and smoothness 0–0.4.
+- **Visible ice.** URP Lit material:
+  - base colour from light blue to white to grey;
+  - alpha 0.4–0.9, smoothness 0.7–0.98;
+  - normal-map noise strength, optional frost speckle;
+  - each patch varies.
+- **Light.** One directional light: elevation 20–80°, any azimuth, intensity 0.6–1.5, 4000–7500 K. Ambient 0.2–0.6,
+  shadows on.
+- **Distractors.** These are not ice and are labelled ground:
+  - blue or white painted ground patches (rough);
+  - glossy dry patches (ground colour, smoothness 0.8+).
+- **Held-out families.** `test_appearance` uses texture families and a light range that the other splits never use.
+  Write each frame's family id into `appearance`.
+
+### 14.3 RGB camera (`RgbCamera`)
+- **Mount.** A Camera on the Go2's existing `front_camera` child, with identity local rotation, so it looks along the
+  base forward axis. That transform is the URDF `front_camera` link, at base + (0.327, 0, 0.043) m.
+- **Settings.**
+  - `fieldOfView` is **88.51°**: Unity's is vertical, from yaml `hfov_deg` 120 and 320 × 180.
+  - near = `near_m`, far 50 m.
+  - RenderTexture 320 × 180 (sRGB).
+  - Culling mask: everything except `DebugOverlay` and UI. Keep the Robot layer: the real camera also sees legs and
+    other robots.
+- **Rendering.**
+  - `camera.enabled = false`; call `Render()` when a frame is due (rate_hz).
+  - Read back with `AsyncGPUReadback` at runtime. Synchronous `ReadPixels` is fine in the generator.
+  - **Row 0 must be the top of the image** (yaml): Unity textures start at the bottom, so flip before writing the PNG
+    or building the tensor.
+  - Pixel values are the displayed sRGB values: 0–255 in the PNG, /255 for the ONNX. The same values are used in
+    training and at runtime.
+- **Pose.** Written in the Isaac frame (`IsaacFrame`). The camera frame is x along the optical axis, y left, z up, as
+  yaml `rgb_ice.camera`.
+
+### 14.4 Labels and window fields (ray casts)
+- **Label of pixel (c, r).**
+  - Cast a ray from `ViewportPointToRay(((c + 0.5) / W, 1 − (r + 0.5) / H, 0))` — note the row flip — with
+    `RaycastCommand` in batches. Layers: Terrain and obstacles; not Robot, ScanOnly, `IceVisual` or `DebugOverlay`.
+  - Ground hit: 1 if `KindAt(hit) == 1`, else 0, so hidden ice is 0.
+  - Any other collider: 2.
+  - No hit within 50 m: 2.
+  - Covers (hidden pits, breakable ice) are not used in RGB data levels. If any are present, they are 2.
+- **Walking frames** also record the window at the base pose (§12.1):
+  - `height`: the 47 × 37 world z of the vertical terrain rays;
+  - `ice`: `KindAt` at each hit (0 / 1 / 2);
+  - `occluded`: for each window point, a ray from the camera position to the point (Terrain and obstacles, not
+    Robot); occluded if it hits closer than range − (0.05 + 0.02 · range) m (yaml `rgb_ice.projection`).
+
+### 14.5 Data generator: `BMB/RGB/Generate dataset`
+- **Scene.** `BMB/Build RGB data scene`: an ordinary scene, because rendering a `HeadlessWorld` preview scene has never
+  been checked. It holds:
+  - a LevelGround 60 × 60 m with a real material;
+  - FrictionZones, a directional light, the randomizer;
+  - Go2 robots with `RgbCamera`.
+
+  The robots are `ExternallyStepped`, stepped by a background job like `UnityEval` (cancellable, progress bar).
+- **Levels.** IsaacTiles, 8 m tiles of every sub-terrain, difficulty U(0, 1).
+  - Ice as `isaac/ice.py` `IceSpec`:
+    - per tile, no ice with probability 0.2, else Poisson(6) rectangles;
+    - side U(0.4, 2.5) m, rotation U(0, π);
+    - μ = `terrain_risk.ice.friction` (0.1);
+    - hidden with the split's fraction; visible wins where they overlap.
+  - Distractors: Poisson(1.5) per tile.
+  - A new level and appearance every few hundred frames.
+- **(a) Posed frames.** No physics.
+  - Base pose per yaml `rgb_ice.posed_frames`: policy alternating; height above the terrain directly below (one
+    vertical ray); roll and pitch from the quantiles; yaw uniform.
+  - Camera = base pose × mount (a camera-only rig is fine: the robot is outside the view).
+- **(b) Walking episodes.** v1 and v2 walk with one command per episode, as §13.2: vx U(0.3, 1.0), vy U(−0.2, 0.2),
+  |wz| ≤ 0.5.
+  - 15 s each, a frame every 1 / rate_hz s.
+  - A fall ends the episode.
+  - Write `base`, `cmd`, `policy`, `episode`, `t_s` and `window`.
+- **Splits:**
+
+  | split | posed frames | walking episodes (15 s = 75 frames) | hidden ice | appearance |
+  |---|---:|---:|---:|---|
+  | `train` | 20 000 | 40 | 0 | training families |
+  | `val` | 2 000 | 30 | 0 | training families |
+  | `test` | 1 000 | 120 | 0.5 | training families, new levels |
+  | `test_appearance` | 1 000 | 120 | 0.5 | held-out families |
+
+  This is about 45 000 frames, roughly 4–6 GB of PNG.
+- **Format.** The `models/rgb_ice/data.py` docstring defines it: `manifest.json`, `frames.jsonl`, `rgb/`, `label/`.
+  - Write to `logs/rgb_data/<split>/` (gitignored) and copy it to the Linux machine (shared drive or scp, not git).
+  - Seeds: every draw comes from (split seed, frame index). The manifest records the seed, git hash, yaml sha256 and
+    the families.
+- **Check before the full run.** Generate about 100 frames and send them over. On Linux,
+  `python -m models.rgb_ice.evaluate`'s reader and `test_labels_agree_with_projection`-style checks confirm the
+  conventions.
+
+### 14.6 Runtime (after §12's terrain-risk runner)
+- **`RgbIceSensor` on the Go2.**
+  - Every 1 / rate_hz s: render, read back, and run `go2_rgb_ice` on a CPU worker. Input [1, 3, 180, 320] = pixel /
+    255, row 0 at the top.
+  - `probs[0, 1]` is the 45 × 80 P(visible ice) map.
+- **Projection.** Project the 47 × 37 window points (heights from §12.1's rays) and apply the view and occlusion tests
+  (§14.4). Read P bilinearly with the yaml's half-pixel rule.
+- **`IceMemoryMap`.** A `Dictionary<(int, int), cell>` with the rules of yaml `rgb_ice.memory`:
+  - points are processed in window order (row j, then i);
+  - it resets with the robot.
+- **Ice source** for the terrain-risk input:
+  - `Privileged`: `KindAt == 1` at the ray hit;
+  - `Rgb`: memory P > `rgb_ice.threshold`;
+  - `Off`.
+
+  This is a HUD toggle. Optionally, add a small camera inset with the probability overlay.
+- **Pilot (optional).** `PilotToolbox`'s ice list can come from the memory map instead of `FrictionZones.SamplePatches`,
+  so it stops being privileged.
+
+### 14.7 Verification and evaluation
+- **Parity (EditMode)** against `experiments/w3_reference/go2_rgb_ice.json`, written by
+  `export/export_rgb_onnx.py --reference_split`:
+  - ONNX `probs` within 1e-5;
+  - `observed` exact; `p_observed` and `range` within 1e-5;
+  - `memory_p` and `ice_channel` exact after each of the consecutive frames.
+- **Camera convention.** Put a small red quad at a known world point. It must appear at the pixel that
+  `models/rgb_ice/camera.py` predicts (±1 px), upright in the PNG, and the label ray of that pixel must hit it.
+- **Closed loop: `BMB/Eval/RGB ice`** (after §12 and §14.6).
+  - v1 and v2 on ice levels like `ice_test` (half of the ice hidden), with the held-out appearance families.
+  - Arms: `none`, `privileged`, `rgb`, and `colour` (the HSV box from `experiments/w9_rgb_ice/results.json`).
+  - 1000 steps, one command per episode, pairing as in §13.2.
+  - Output as §13.2's `per_env.csv`, with `mode` = arm, `terrain` = `unity_ice`, and the
+    `falls_ice_none / visible / hidden` columns: the ice kind under any foot in the second before the fall.

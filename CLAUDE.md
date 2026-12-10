@@ -56,6 +56,15 @@ and adapt online.
     model), vs A on the W7 report splits, 3 model seeds, paired bootstrap, decision rule fixed in advance
     (`experiments/w7_acov/`). November hint: key detection 0.845 vs 0.833, ice falls with an alarm 56 / 49 % vs 46 / 45 %.
   - No yaml / ONNX / Unity change unless A_cov passes; the code in `models/world_model_jepa/` stays (`compare.py` is used).
+- In progress: RGB visible-ice model (W9, `experiments/w9_rgb_ice/`, design `docs/rgb_model_design.md`, yaml `rgb_ice`).
+  - **Role:** a 42k-param segmentation net (TinySeg) on the Go2 front camera (320 x 180, 120 deg) replaces terrain-risk's
+    privileged visible-ice input (W6: AUROC 0.91 with it, 0.75-0.79 without); projection of the window points into the
+    image + a closest-view memory grid; downstream slowdown rule unchanged. Stairs stay with the ray-cast height.
+  - **Done (Linux, CPU):** `models/rgb_ice/` (camera, projection, memory, data format, training, evaluation vs an HSV colour
+    box / privileged / none, synthetic smoke renderer, pose statistics), `export/export_rgb_onnx.py` + parity tests;
+    a synthetic end-to-end smoke run. Decision rule fixed in the README.
+  - **Open:** Unity data (`docs/unity_handoff.md` §14.1-14.5: Unity has no visible/hidden ice yet and its only ice visual
+    is the mu-coloured debug overlay), then training (~30 min CPU), then the runtime + closed loop (§14.6-14.7, after §12).
 - Earlier: W3 smoke test, both sides. Python: `configs/robot_interface.yaml`, ONNX export, parity tests.
   Unity (`experiments/w3_unity/`): flat, rough and v2 walk in Unity physics; verification levels 1–4 of
   `docs/unity_handoff.md` §8 pass (ONNX ≤ 2.2e-6, obs ≤ 3.6e-7, kinematics ≤ 0.006 mm); 44 EditMode tests.
@@ -114,6 +123,7 @@ isaac/        launchers (train.py/play.py), our tasks (bmb_tasks/), training wra
               eval_policy.py, interface.py (yaml loader, env.yaml checker, apply_to_env_cfg)
 models/       world_model/ (PyTorch): dataset (masks, labels), ensemble, train, surprisal + CUSUM, evaluate/calibrate;
               terrain_risk/: height / ice patches, fully convolutional risk net, train, evaluate (+ evaluate_ice)
+              rgb_ice/: front-camera visible-ice segmentation (TinySeg), projection + memory -> terrain-risk ice input
               world_model_jepa/: W7 latent model (dropped) + compare.py, the detector comparison A_cov uses
 export/       ONNX export + parity tests; deployable models in export/models/ (tracked for the Unity machine)
 unity/        Unity 6000.3.8f1 project: Assets/Scripts/{Runtime,Editor,Tests/EditMode}, Assets/Robots (URDF, Go2.prefab),
@@ -250,6 +260,12 @@ Run from the repo root. Isaac Lab writes checkpoints and `params/{env,agent}.yam
     (A seeds 1-2 retrained, then `models.world_model_jepa.compare --stage select report` per ensemble, which gives the
     NAME and NAME_cov detectors, then `--stage summary --baseline A`);
   - tests: `... -m pytest models/world_model models/world_model_jepa`.
+- RGB visible-ice model (`experiments/w9_rgb_ice/`; data from Unity, handoff §14.5, in `logs/rgb_data/<split>/`):
+  - train (CPU, ~30 min): `... -m models.rgb_ice.train --data logs/rgb_data/train --val logs/rgb_data/val --name <name>`;
+  - evaluate: `... -m models.rgb_ice.evaluate --run logs/rgb_ice/<run> --train ... --val ... --test logs/rgb_data/test logs/rgb_data/test_appearance --out experiments/w9_rgb_ice`;
+  - export + Unity reference: `... export/export_rgb_onnx.py --run logs/rgb_ice/<run> --reference_split logs/rgb_data/test`;
+  - synthetic smoke data (pipeline checks only): `... -m models.rgb_ice.synthetic --out <dir> --posed 600 --walk 6`;
+  - tests: `... -m pytest models/rgb_ice -k rgb`.
 - Experiment 1, closed loop (`experiments/w8_closed_loop/`):
   - all Isaac runs, resumable, one GPU job at a time: `experiments/w8_closed_loop/run_all.sh [A] [B] [S] [C] [summary]`;
   - one run: `python isaac/eval_risk_slowdown.py --terrain events_test --mode surprisal --response hold --wm_run logs/wm/<run> --fixed_command --num_envs 4095 --run_id <id> --out experiments/w8_closed_loop/isaac/results.jsonl --v2 ... --v1 ...`;
