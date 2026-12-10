@@ -48,8 +48,19 @@ and adapt online.
     (`test_online.py`). The W6 harness `isaac/eval_risk_slowdown.py` has new modes `surprisal`, `yoked`, `oracle` and
     `risk+surprisal`, responses `hold` / `latch` / `reset`, and per-env outputs; the W6 runs reproduce bit for bit.
     Also done: `isaac/closed_loop_summary.py` (paired bootstrap, Holm) and the Unity spec, `docs/unity_handoff.md` §13.
-  - **Open:** the Isaac runs (`experiments/w8_closed_loop/run_all.sh`, about 4 h) and the Unity side (§13). The priors:
-    the cautious gait helps v1 in Isaac and v2 in Unity, but not v2 in Isaac.
+  - **Isaac results (2026-12-10)**, 3 seeds, 4095 envs, paired bootstrap, Holm:
+    - Detection is not the bottleneck. Alarms come a median 0.2–0.75 s after an all-feet μ drop, and ≤ 11 % of falls
+      come before the first alarm.
+    - v1, alarm → 2 s cautious gait vs none: +9.6 pp survival at μ 0.05 (Holm p 0.002, oracle +9.9) and +5.8 at μ 0.1
+      (Holm p 0.067).
+    - Against yoked alarms the same gait gives +5.2 / +1.2, not significant after Holm. At μ 0.1 most of the gain comes
+      from slowing at all.
+    - The pre-registered usefulness criterion is **not met**. Falls per 100 m after the event also rise at μ 0.1.
+    - v2: no effect (equivalence ±3 pp in 2 of 4 tests). The history reset **hurts**: −3.0 pp at μ 0.1, so drop it.
+    - Ice terrain: reactive slowing (surprisal, or an oracle for a foot on ice) does not help. v2's risk slowdown gives
+      −32 %, and surprisal on top adds nothing.
+    - `world_model.alarm_response` is not in the yaml; the Unity result should decide it.
+  - **Open:** the Unity side (§13), the main test for v2: there the cautious gait takes v2 at μ 0.1 from 73 % to 89 %.
 - W7 second world model: **JEPA dropped 2026-12-10** (pilots only, never trained to full length; reasons in
   `experiments/w7_jepa_wm/README.md`: 0.29 vs 0.83 key detection at 20k iterations, encoder ignores joint velocities).
   - **In progress:** its cheapest control A_cov, the deployed ensemble with whitened residuals (Mahalanobis; no new
