@@ -35,9 +35,10 @@ Working rules that apply to you:
 | W3 smoke test, Python side | Done. Interface yaml, ONNX export, parity tests (Isaac ↔ ONNX) all pass |
 | W3 smoke test, Unity side | Done (2026-11-07). Flat, rough and v2 walk in Unity; §8 levels 1–4 pass. Results, model notes and open questions: `experiments/w3_unity/README.md` |
 | Robust policy v2 | Trained (friction/ice, pushes, payload, hidden pits). `export/models/go2_v2.onnx` and reference `go2_v2.json` are in the repo; parity tests pass (see §9). Runs in Unity (`W3_Rough` scene) |
-| W4–5 world model | Trained and exported: `export/models/go2_wm.onnx`, spec in the yaml `world_model`, Unity reference traces `go2_wm*.json`. See §11. Needs its own buffer, surprisal + CUSUM in C#, and a Unity recalibration |
+| W4–5 world model | Trained and exported: `export/models/go2_wm.onnx`, spec in the yaml `world_model`, Unity reference traces `go2_wm*.json`. See §11. Unity side done (2026-11-08): runner, surprisal + CUSUM in C#, ghost, Unity recalibration (`experiments/unity_wm/`) |
 | Terrain-risk ("vision") model, phases 1–2 | Trained and exported: `export/models/go2_terrain_risk.onnx` (height + visible-ice input), spec in the yaml `terrain_risk`, reference windows `go2_terrain_risk.json`. See §12. Needs a ray-cast grid with an ice flag, the ONNX, a HUD heat map, the slowdown trigger (v2: total risk; v1: ice excess) and ice colliders (visible / hidden, §12.5) |
-| W6–8 game, W9–10 results | Later |
+| W6–8 game | Unity (branch `unity-game`, merged into `main` 2026-12-09): Playground scene, disturbance tools, HUD, ghost, Isaac eval scenarios in Unity (`experiments/unity_eval/`), Claude pilot (`experiments/claude_pilot/`). Open: experiment 1, alarm → cautious gait |
+| W9–10 results | Later |
 
 ## 3. Your task: W3 Unity smoke test
 

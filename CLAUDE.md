@@ -10,7 +10,7 @@ the robot uses a learned world model to predict outcomes, detect physics changes
 and adapt online.
 
 ## Current status
-- Phase: W4–5 (world model)       <!-- update at the start of every phase -->
+- Phase: experiment 1 (closed loop: surprisal alarm → cautious gait), then W9–10 results   <!-- update at the start of every phase -->
 - Last milestone done: W4–5 world model, Isaac side (2026-11-07).
   - **Model.** `export/models/go2_wm.onnx`: 5-member Gaussian MLP ensemble. Its dynamics are trained on normal physics only, so
     ice and pushes stay surprising; its fall head is refit on the full randomization.
@@ -22,8 +22,7 @@ and adapt online.
     - single-foot ice is weak (21–48 %);
     - fall prediction AUROC is 0.97–0.999, against 0.90–0.95 for a tilt baseline.
   - **Ablation.** A dynamics model trained with ice in its data barely notices ice (0.5–17 %).
-  - **Open.** Unity side: world-model buffer, surprisal + CUSUM in C#, recalibration (`docs/unity_handoff.md` §11).
-    W6–8: closed-loop alarm → cautious gait (experiment 1).
+  - **Unity side done** (`experiments/unity_wm/`, below). **Open:** closed-loop alarm → cautious gait (experiment 1).
 - Also done: terrain-risk ("vision") model, phases 1–2 (2026-11-08).
   - **Model.** `export/models/go2_terrain_risk.onnx`, spec `terrain_risk` in the yaml. Inputs are ray-cast terrain height
     plus a visible-ice flag (phase 2). Output is P(fall within 0.5/1 s) per cell. It is fully convolutional: the
@@ -59,6 +58,28 @@ and adapt online.
   Robust policy v2 (`BMB-Go2-Rough-v2`, teacher-student): `export/models/go2_v2.onnx` (student, 1360-d input).
   At foot μ 0.1 it survives 90 % vs 52 % for v1 (`experiments/v2_eval/`).
   Open: the pit / deceptive-scan test does not discriminate (pits too shallow); pushes are not better than v1.
+- Unity game (branch `unity-game`, merged into `main` 2026-12-09): disturbance playground (`Playground` scene, 7 tools, neon HUD) and
+  the v2_eval scenarios in Unity physics (`experiments/unity_eval/`, Experiment 3): at μ 1.0 / 0.5 and with
+  pushes v2 keeps 92–97 % (Isaac 95–98 %), v1 drops to 66–78 % (Isaac 95–98 %); low friction costs both more than
+  in Isaac.
+- Unity world model (`experiments/unity_wm/`): `docs/unity_handoff.md` §11 levels 1–4 pass
+  (ONNX 7.6e-6, wm_in 2.4e-7, surprisal 3e-7, identical alarms). It drives the blue ghost (0.5 s imagined rollout,
+  0.3 cm off on flat ground) and the HUD WORLD MODEL card.
+  - Isaac's thresholds give 6–13× the false alarms in Unity on flat / rough ground.
+  - Recalibrated on flat + rough ground (`experiments/w3_unity/wm_calibration_unity.json`): the budget is met and
+    ice μ ≤ 0.1 is still detected 89–96 % within 2 s, pushes 100 %.
+  - On stairs / boxes / pits normal walking is as surprising as ice in Unity.
+  - The §11.4 MAD z-scale does not suit Unity's peaked residuals; a std ratio to Isaac's is used instead.
+  - Not done yet: closed-loop alarm → cautious gait (experiment 1).
+- Claude as the Go2's pilot, route A (`experiments/claude_pilot/`): Claude Code drives the robot
+  through MCP tools (`robot_walk_to`, `robot_move`, `robot_imagine`, `challenge_start`, …) in "Claude vs player"
+  rounds. The world model is the safety layer:
+  - veto: P(fall within 1 s) > 0.5 in the first imagined second;
+  - running lookahead;
+  - cautious gait for 2 s after surprise alarms.
+  - Imagined vs real position: 2–9 cm at 2 s.
+  - A 40 cm pit is halted 0.5 m short. With the veto off the robot falls in.
+  - Route B (in-game Claude API agent on the same `PilotToolbox`) is next.
 
 ## Two machines (this file is shared by both)
 - **Linux** (training): Isaac Lab, PyTorch, ONNX export, parity tests. Every command under "Commands" assumes it.
@@ -70,7 +91,8 @@ and adapt online.
   `configs/robot_interface.yaml` / handoff §5–7, never typed in from memory.
   `*.onnx` is gitignored except under `export/models/`; Unity's copies (`unity/Assets/Resources/BMB/Models/`,
   made by `BMB/Sync models`) are gitignored on purpose.
-  Unity work happens on the `unity-w3` branch until merged; it merges `origin/main` to pick up new models.
+  Unity work happens on a feature branch until merged (`unity-game` was merged into `main` on 2026-12-09); the branch
+  merges `origin/main` to pick up new models.
 
 ## Architecture
 Isaac Lab + PyTorch (train) → ONNX (export) → Unity + Inference Engine (play)
@@ -90,7 +112,7 @@ models/       world_model/ (PyTorch): dataset (masks, labels), ensemble, train, 
               world_model_jepa/: second world model (latent dynamics, JEPA objective), compare vs the ensemble, probes
 export/       ONNX export + parity tests; deployable models in export/models/ (tracked for the Unity machine)
 unity/        Unity 6000.3.8f1 project: Assets/Scripts/{Runtime,Editor,Tests/EditMode}, Assets/Robots (URDF, Go2.prefab),
-              Assets/Scenes (W3_Flat, W3_Rough)
+              Assets/Scenes (W3_Flat, W3_Rough, Playground), Assets/UI (HUD), Assets/Game (limits, materials)
 configs/      shared configs, incl. robot_interface.yaml
 cloud/        rented-GPU jobs (plain PyTorch, Docker): cloud/jepa/ = the W7 world-model comparison
 experiments/  results, plots, notes per experiment
@@ -121,6 +143,30 @@ docs/         design notes
   ArticulationBody velocity caps / solver iterations are not serialized: `Go2Body.ApplyRuntimeSettings`.
 - Reference data (`experiments/w3_reference/*.json`) is read from the repo by the tests; nothing is duplicated into Assets
   except the ONNX copies Unity must import.
+- Game: every disturbance goes through `DisturbanceManager` (push, drag, ball, payload, friction zones, obstacles,
+  deceptive terrain), which clamps it to `DisturbanceLimits` (v2 training ranges, or hard mode) and logs an event.
+  Tools (keys 1–7) only turn input into those calls. Ground is `LevelGround` (editable 0.1 m heightfield; `IsaacTiles`
+  ports Isaac's sub-terrains); `FrictionZones` + `FootFrictionDriver` set per-foot μ like v2's training. HUD: UI Toolkit
+  (`GameUI`, `Assets/UI/`). Headless runs and tests use `HeadlessWorld` (preview scene, many robots, stepped by hand).
+- Physics: PGS solver, 4/1 iterations (Isaac uses TGS 4/0; switching to TGS did not change the eval, see `unity_eval`).
+- World model (`Runtime/WorldModel/`):
+  - `WorldModelSpec` is the yaml's `world_model`, and `WorldModelLayout` cuts the frame and scan from the policy obs
+    (rough = v1, v2 = v2).
+  - `Go2Controller` runs a `WorldModelMonitor` after each policy step if `worldModel` is on: the 6-frame buffer,
+    `WorldModelRunner` and `SurprisalDetector`.
+  - `SurprisalParams.Load` prefers `experiments/w3_unity/wm_calibration_unity.json` over the yaml.
+  - `WorldModelDreamer` imagines H steps with the policy in the loop for `GhostView` / `GhostRobot`, a visual-only
+    Go2 posed by FK.
+  - Alarms → `Go2Controller.SurpriseAlarm` → "surprise" events.
+  - Calibration and detection: `Editor/WorldModelEval.cs`.
+- AI pilot (`Runtime/Pilot/`):
+  - `ClaudePilot` executes high-level orders by writing `Go2Controller.CommandOverride` every policy step; `PilotDrive`
+    is the pure walk-to / move logic.
+  - `PilotToolbox` checks orders, waits for attention events and builds the structured observation. It is shared by the
+    MCP tools (`Editor/Mcp/`, its own asmdef on MCP for Unity) and the planned in-game API agent.
+  - `PilotImagination` / `DreamDriver` imagine orders with `WorldModelDreamer`, which takes a per-step command function.
+  - `PilotChallenge` holds the goal, timer and score, and writes `experiments/claude_pilot/results.jsonl`.
+  - `PilotView` draws the goal and paths; the AI PILOT card is in `GameUI`. P hands control over or takes it back.
 
 ## Core specs
 - Robot: Unitree Go2, same official URDF in Isaac Lab and Unity
@@ -216,8 +262,19 @@ Run from the repo root. Isaac Lab writes checkpoints and `params/{env,agent}.yam
 
 Unity (Windows; editor menu or MCP `execute_menu_item`):
 - After pulling new models: `BMB/Sync models`; after yaml / reference changes: `BMB/Apply interface settings`, `BMB/Setup Go2`
-- Scenes: `BMB/Build W3_Flat scene`, `BMB/Build W3_Rough scene` (Play needs the editor in the foreground)
+- Scenes: `BMB/Build W3_Flat scene`, `BMB/Build W3_Rough scene`, `BMB/Build Playground scene` (the game; F1 in Play
+  lists the controls). Play needs the editor in the foreground.
 - Unity vs Isaac report: `BMB/Headless trials/Run all and write report` → `experiments/w3_unity/trials.md`
+- Isaac eval scenarios in Unity: `BMB/Eval/Run Isaac scenarios (v1 + v2, 64 envs)` (background job, ~10 min, cancel from
+  the progress bar; entering Play or recompiling stops it) → `experiments/unity_eval/{results.jsonl, episodes.csv, summary.md}`
+- World-model surprisal in Unity: `BMB/World model/Calibrate + detect events (v1 + v2, ~15 min)`, or `Recalibrate (clean
+  split only, reuse saved events)` (~9 min) → `experiments/w3_unity/wm_calibration_unity.json` (used by the runtime) and
+  `experiments/unity_wm/{calibration,detection}.md`; raw z goes to `logs/unity_wm/*.bin`, and `Re-analyse saved runs`
+  redoes the tables without simulating. Background jobs like the eval.
+- AI pilot: enter Play in the Playground scene; Claude Code then has the MCP tools `robot_observe`, `robot_walk_to`,
+  `robot_move`, `robot_stop`, `robot_wait`, `robot_imagine`, `challenge_start`, `challenge_status`, `pilot_config`
+  (restart the MCP server after changing a tool's parameters). Set `Application.runInBackground` so play continues
+  unfocused; the pilot does this when it takes control.
 - Tests: MCP `run_tests` (EditMode, assembly `BMB.Tests.EditMode`), or with the project closed:
   `Unity.exe -batchmode -projectPath unity -runTests -testPlatform EditMode -testResults results.xml`.
   Keep a saved scene open: a modified untitled scene makes the test runner block on a save dialog.
@@ -235,8 +292,8 @@ Unity (Windows; editor menu or MCP `execute_menu_item`):
 ## Milestones
 - [x] W1–2 Baseline: Isaac Lab setup, Go2 PPO policy, measure VRAM/speed locally
 - [x] W3 Smoke test: flat-ground policy running in Unity, interface parity verified (also rough and v2)
-- [x] W4–5 World model: data collection, ensemble training, surprisal + CUSUM (Isaac side; Unity integration pending)
-- [ ] W6–8 Game: adaptation trigger, level editor, disruptions, HUD, ghost path
+- [x] W4–5 World model: data collection, ensemble training, surprisal + CUSUM (Isaac and Unity)
+- [ ] W6–8 Game: level editor, disruptions, HUD, ghost path, AI pilot done (Unity); open: adaptation trigger (experiment 1)
 - [ ] W9–10 Results: 3 experiments, demo video, report
 
 ## Experiments
