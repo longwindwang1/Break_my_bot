@@ -357,3 +357,63 @@ The thresholds were set on Isaac Lab terrain. Player-built levels and Unity's sl
 **HUD.** For v1, visible ice clearly raises the predicted risk (about 8 ×). For v2 it raises it only 2–4 ×, because v2 handles ice well (it survives μ 0.1 90 % of the time), and the heat map barely changes.
 
 **Whole-level map** (§12.3): feed the level's ice grid together with the height grid.
+
+## 13. Experiment 1: closed loop, surprisal alarm → response (Unity side)
+Experiment 1 asks whether answering a world-model alarm reduces falls after a physics change, and whether the gain
+comes from the alarm's timing or only from walking slower. The Isaac side and the protocol are in
+`experiments/w8_closed_loop/README.md` (harness `isaac/eval_risk_slowdown.py`, summary `isaac/closed_loop_summary.py`).
+**Unity is where v2 can gain:** at μ 0.1 the always-cautious gait raised v2's survival from 73.4 % to 89.1 % in Unity
+(`experiments/unity_eval`), but not in Isaac (90.4 % → 88.9 %).
+
+### 13.1 `AlarmResponse` (runtime)
+A command filter inside `Go2Controller.PolicyStep`, the only place the command is decided:
+`Command = response.Filter(CommandOverride ?? commandSource.Command)`. Do not add a second writer of `CommandOverride`.
+It listens to the controller's own monitor alarms. Modes:
+
+| mode | on an alarm at policy step t (acts from step t+1, the current order: the monitor runs after the policy) |
+|---|---|
+| `off` | nothing |
+| `hold` | cautious until step t + hold_s / policy_dt; a later alarm extends it. Default hold_s = 2 s (the pilot guard's `GuardHoldSeconds`) |
+| `latch` | a CUSUM alarm: cautious until the next robot reset; a spike-only alarm (a push): as `hold` |
+| `reset` | v2 only: `ObservationBuilder.Reset()` (the next Build refills the 25-frame history with that frame, as at an episode start). No cautious gait. Do **not** reset the world model's own buffer (yaml: it is not cleared on an alarm) |
+
+- Cautious gait = `policies.v2.cautious_gait`: |(vx, vy)| scaled down to `max_lin_vel`, |wz| clamped to `max_ang_vel`
+  (what `PilotDrive.Cautious` does). A robot reset clears hold and latch.
+- `ClaudePilot`'s guard becomes a user of it (mode `hold`, `GuardHoldSeconds`) instead of capping the command itself.
+- HUD: an AUTO-CAUTION toggle (off / hold) for the player, and the state on the WORLD MODEL card (for example
+  "CAUTIOUS 1.4 s"). The yaml gets `world_model.alarm_response` only after experiment 1 picks a rule; until then the
+  defaults above apply.
+
+### 13.2 Evaluation: `BMB/Eval/Experiment 1 (closed loop)`
+Background job like `BMB/Eval/Run Isaac scenarios`, in `HeadlessWorld`, with `UnityEval`'s randomization (payload,
+COM, gains, PGS). Same protocol as Isaac:
+- **Terrain:** flat + random rough only. On stairs, boxes and pits normal walking alarms as often as ice in Unity
+  (`experiments/unity_wm`, finding 4), which would mix terrain false alarms into the comparison.
+- **Robots:** per policy (v1, v2) and event (`none`, `mu_0.1`, `mu_0.05` on all feet, `push_1.0` = +1.0 m/s in a random
+  horizontal direction, added to the base velocity): 128 robots, more if time allows (128 gives about ±3.5 points per
+  seed at 80 % survival). Rollout seeds 0, 1, 2.
+- **Episode:** 1000 policy steps (20 s); the event right before step 250 (5 s). One command per episode: vx U(0.3, 1.0),
+  vy U(−0.2, 0.2) m/s, heading mode with |wz| ≤ 0.5 rad/s. A fall ends the robot's window (reset it or park it).
+- **Pairing:** robot e gets the same tile, spawn, payload, gains, command and push direction in every arm of a seed
+  (seed the per-robot draws by (seed, e), as `UnityEval` pairs v1 and v2).
+- **Thresholds:** the Unity calibration (`experiments/w3_unity/wm_calibration_unity.json`), as the game uses.
+- **Arms** (required first, then optional):
+
+  | arm | response | world model |
+  |---|---|---|
+  | `none` | off | runs (shadow: alarms recorded, not acted on) |
+  | `always` | cautious from step 0 | not needed |
+  | `oracle-latch` | cautious from step 251 for μ events to the window's end; for pushes 2 s from step 251 | not needed |
+  | `surprisal-hold` | `hold`, 2 s | acts |
+  | `yoked-hold` | `hold`, 2 s, on a replayed alarm train: the `surprisal-hold` alarms of the same seed, permuted within each (event, policy) group — a random order of the group, each robot taking its successor's train | runs (shadow) |
+  | optional: `surprisal-latch`, `surprisal-reset` (v2) | `latch` / `reset` | acts |
+
+- **Output:** `experiments/w8_closed_loop/unity/runs/<run_id>/` with
+  - `per_env.csv`: one row per robot, the columns of the `isaac/closed_loop_summary.py` docstring. `engine` is `unity`,
+    `terrain` is `unity_flat_rough`, `mode` / `response` / `hold_s` / `latency` as in the arms above. For example
+    `surprisal`, `hold`, 2, 1; `none` has empty response fields; the oracle is mode `oracle`, response `latch`.
+  - `alarms.csv`: `run_id, env, step, kind`, with kind `cusum` or `spike`, for every monitor alarm.
+  - `args.json`: `{"steps": 1000, "event_step": 250}`.
+- **Summary:** on the Linux machine after a pull, run `python isaac/closed_loop_summary.py experiments/w8_closed_loop/unity`.
+- **Time:** measure one arm first. World-model inference is about 0.83 ms per robot-step on CPU, so a 1024-robot arm
+  spends about 14 min in it. Skip the model in `always` and `oracle-latch`.

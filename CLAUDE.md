@@ -43,6 +43,13 @@ and adapt online.
       - v1 now slows only for the risk that visible ice adds (`trigger: ice_excess`): its ice falls dropped by 32 % and
         all falls by 16 %, but only when most of the ice is visible.
   - **Open.** Unity side (`docs/unity_handoff.md` §12, §12.5).
+- In progress: experiment 1, closed loop: world-model alarm → cautious gait / history reset (`experiments/w8_closed_loop/`).
+  - **Done:** `models/world_model/online.py`, the streaming monitor, identical to the offline pipeline on recorded data
+    (`test_online.py`). The W6 harness `isaac/eval_risk_slowdown.py` has new modes `surprisal`, `yoked`, `oracle` and
+    `risk+surprisal`, responses `hold` / `latch` / `reset`, and per-env outputs; the W6 runs reproduce bit for bit.
+    Also done: `isaac/closed_loop_summary.py` (paired bootstrap, Holm) and the Unity spec, `docs/unity_handoff.md` §13.
+  - **Open:** the Isaac runs (`experiments/w8_closed_loop/run_all.sh`, about 4 h) and the Unity side (§13). The priors:
+    the cautious gait helps v1 in Isaac and v2 in Unity, but not v2 in Isaac.
 - In progress: second world model (JEPA-style latent dynamics) vs the W4–5 ensemble (`experiments/w7_jepa_wm/`).
   - **Code done:** `models/world_model_jepa/` (model, train, fall-head refit, streaming scores, compare, probes); tests pass;
     the generalized `models/world_model/evaluate.py` re-calibrates the deployed ensemble identically.
@@ -247,6 +254,11 @@ Run from the repo root. Isaac Lab writes checkpoints and `params/{env,agent}.yam
   - compare: `... -m models.world_model_jepa.compare --stage select report --model A=ensemble:<ckpt> --model B=latent:<ckpt> --out experiments/w7_jepa_wm`,
     then `--stage summary --baseline A`; probes: `... -m models.world_model_jepa.probes --model ...`;
   - tests: `... -m pytest models/world_model_jepa`.
+- Experiment 1, closed loop (`experiments/w8_closed_loop/`):
+  - all Isaac runs, resumable, one GPU job at a time: `experiments/w8_closed_loop/run_all.sh [A] [B] [S] [C] [summary]`;
+  - one run: `python isaac/eval_risk_slowdown.py --terrain events_test --mode surprisal --response hold --wm_run logs/wm/<run> --fixed_command --num_envs 4095 --run_id <id> --out experiments/w8_closed_loop/isaac/results.jsonl --v2 ... --v1 ...`;
+  - summary (Isaac or Unity runs): `python isaac/closed_loop_summary.py experiments/w8_closed_loop/isaac`;
+  - pytest needs ROS's PYTHONPATH removed on this machine: `env -u PYTHONPATH ~/miniforge3/envs/env_isaaclab/bin/python -m pytest`.
 - Export ONNX: `~/miniforge3/envs/env_isaaclab/bin/python export/export_onnx.py --run <log_dir> --variant flat|rough|v2 [--checkpoint model_N.pt] [--opset 15]`
   → `export/models/go2_<variant>.onnx` (input `obs` [1,48|235|1360], output `actions` [1,12]; v2 exports the student;
   opset 18 default, 15 for older Unity Inference Engine versions)
