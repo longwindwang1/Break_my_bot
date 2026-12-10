@@ -166,3 +166,32 @@ def test_ensemble_scorer_interface(tmp_path):
     with pytest.raises(ValueError):
         sc.whiten = wh
         sc.score("maha_all", 25.0, "nll")
+
+
+def test_whitening_subsample_is_reproducible(tmp_path):
+    """The subsample behind the maha_* whitening has its own seeded generator, so A_cov is reproducible."""
+    d = split_with_resets(tmp_path)
+    S = d.layout.state_dim
+    P = {"delta_mean": torch.zeros(N, T, S + 4), "delta_var": torch.ones(N, T, S + 4)}
+    sc = Scorer(d, P, torch.full((S,), 1e-3), warmup=0)
+    torch.manual_seed(1)
+    sc.z = torch.randn(N, 2000, S) @ torch.randn(S, S)
+    mask = torch.ones(N, 2000, dtype=torch.bool)
+    a = whitening(sc, mask, samples=500)
+    torch.manual_seed(2)  # the global stream must not matter
+    b = whitening(sc, mask, samples=500)
+    torch.testing.assert_close(a["maha_all"][1], b["maha_all"][1], atol=0, rtol=0)
+    assert not torch.equal(a["maha_all"][1], whitening(sc, mask, samples=500, seed=1)["maha_all"][1])
+
+
+def test_stratified_paired_bootstrap_by_hand():
+    """key_detect_2s is an unweighted mean over (policy, event) cells, so the paired difference is too."""
+    from .compare import strat_paired_boot
+
+    cells = [(np.zeros(4), np.ones(4)), (np.ones(2), np.ones(2))]  # cell diffs 1 and 0, constant within cells
+    r = strat_paired_boot(cells)
+    assert r["diff"] == 0.5 and r["ci95"] == [0.5, 0.5]  # pooled over envs it would be 4/6
+    assert r["units"] == 6 and r["cells"] == 2
+    a, b = np.array([0, 1, 0, 1, 1.0]), np.array([1, 1, 0, 0, 1.0])
+    r = strat_paired_boot([(a, b)], n=4000)
+    assert r["diff"] == 0.0 and r["ci95"][0] < 0 < r["ci95"][1]

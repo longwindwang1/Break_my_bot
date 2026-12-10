@@ -276,12 +276,13 @@ MAHA_DIMS = {"maha_all": None, "maha_joints": "joints"}  # weighting -> state di
 
 
 @torch.no_grad()
-def whitening(sc: Scorer, mask: torch.Tensor, samples: int = 2_000_000) -> dict:
+def whitening(sc: Scorer, mask: torch.Tensor, samples: int = 2_000_000, seed: int = 0) -> dict:
     """{maha_*: (dims, W)} from the covariance of the standardized residual z at `mask` steps (held-out envs of
     the training split; never the calibration or test splits): W Sigma W^T = I, so |W z|^2 is the Mahalanobis
-    distance of the residual."""
+    distance of the residual. The subsample uses its own seeded generator, so W is reproducible."""
     z = sc.z[mask]
-    z = z[torch.randperm(len(z), device=z.device)[:samples]].double()
+    g = torch.Generator(device=z.device).manual_seed(seed)
+    z = z[torch.randperm(len(z), generator=g, device=z.device)[:samples]].double()
     out = {}
     for name, scheme in MAHA_DIMS.items():
         dims = torch.arange(z.shape[1], device=z.device) if scheme is None else \

@@ -50,14 +50,12 @@ and adapt online.
     Also done: `isaac/closed_loop_summary.py` (paired bootstrap, Holm) and the Unity spec, `docs/unity_handoff.md` §13.
   - **Open:** the Isaac runs (`experiments/w8_closed_loop/run_all.sh`, about 4 h) and the Unity side (§13). The priors:
     the cautious gait helps v1 in Isaac and v2 in Unity, but not v2 in Isaac.
-- In progress: second world model (JEPA-style latent dynamics) vs the W4–5 ensemble (`experiments/w7_jepa_wm/`).
-  - **Code done:** `models/world_model_jepa/` (model, train, fall-head refit, streaming scores, compare, probes); tests pass;
-    the generalized `models/world_model/evaluate.py` re-calibrates the deployed ensemble identically.
-  - **Protocol:** detector settings and the 12-config sweep are chosen on `w4_clean` / `w4_events` / `w4_events_pits` only;
-    everything is reported on unseen splits (`w7_events_test`, `w7_events_pits_test`, `w6_ice_test`, `w6_geo_test`).
-    Controls: A_cov (ensemble + residual whitening), C (latent model with a reconstruction objective); 3 seeds each.
-  - **Open:** training runs on a rented GPU (`cloud/jepa/README.md`, `cloud/jepa/run_all.sh`), then the report.
-    No yaml / ONNX change until the results are in.
+- W7 second world model: **JEPA dropped 2026-12-10** (pilots only, never trained to full length; reasons in
+  `experiments/w7_jepa_wm/README.md`: 0.29 vs 0.83 key detection at 20k iterations, encoder ignores joint velocities).
+  - **In progress:** its cheapest control A_cov, the deployed ensemble with whitened residuals (Mahalanobis; no new
+    model), vs A on the W7 report splits, 3 model seeds, paired bootstrap, decision rule fixed in advance
+    (`experiments/w7_acov/`). November hint: key detection 0.845 vs 0.833, ice falls with an alarm 56 / 49 % vs 46 / 45 %.
+  - No yaml / ONNX / Unity change unless A_cov passes; the code in `models/world_model_jepa/` stays (`compare.py` is used).
 - Earlier: W3 smoke test, both sides. Python: `configs/robot_interface.yaml`, ONNX export, parity tests.
   Unity (`experiments/w3_unity/`): flat, rough and v2 walk in Unity physics; verification levels 1–4 of
   `docs/unity_handoff.md` §8 pass (ONNX ≤ 2.2e-6, obs ≤ 3.6e-7, kinematics ≤ 0.006 mm); 44 EditMode tests.
@@ -116,12 +114,12 @@ isaac/        launchers (train.py/play.py), our tasks (bmb_tasks/), training wra
               eval_policy.py, interface.py (yaml loader, env.yaml checker, apply_to_env_cfg)
 models/       world_model/ (PyTorch): dataset (masks, labels), ensemble, train, surprisal + CUSUM, evaluate/calibrate;
               terrain_risk/: height / ice patches, fully convolutional risk net, train, evaluate (+ evaluate_ice)
-              world_model_jepa/: second world model (latent dynamics, JEPA objective), compare vs the ensemble, probes
+              world_model_jepa/: W7 latent model (dropped) + compare.py, the detector comparison A_cov uses
 export/       ONNX export + parity tests; deployable models in export/models/ (tracked for the Unity machine)
 unity/        Unity 6000.3.8f1 project: Assets/Scripts/{Runtime,Editor,Tests/EditMode}, Assets/Robots (URDF, Go2.prefab),
               Assets/Scenes (W3_Flat, W3_Rough, Playground), Assets/UI (HUD), Assets/Game (limits, materials)
 configs/      shared configs, incl. robot_interface.yaml
-cloud/        rented-GPU jobs (plain PyTorch, Docker): cloud/jepa/ = the W7 world-model comparison
+cloud/        rented-GPU jobs (plain PyTorch, Docker): cloud/jepa/ = the W7 JEPA comparison (dropped, never run)
 experiments/  results, plots, notes per experiment
 docs/         design notes
 ```
@@ -247,13 +245,11 @@ Run from the repo root. Isaac Lab writes checkpoints and `params/{env,agent}.yam
   - phase 2 (ice): data `collect_wm_data.py --split ice_train|ice_train2|ice_train3|ice_test` (adds `ice_mask.npy`, `foot_ice.npy`);
     train on the 3 geo + 3 ice splits; evaluate with `... -m models.terrain_risk.evaluate_ice --run ... --phase1_run ... --test logs/wm_data/w6_ice_test ...`;
   - export + Unity reference: `... export/export_risk_onnx.py --run logs/terrain_risk/<run> --reference_split logs/wm_data/w6_ice_test`.
-- Second world model (W7, `experiments/w7_jepa_wm/`; all stages in `cloud/jepa/run_all.sh`, setup in `cloud/jepa/README.md`):
-  - report-only data: `collect_wm_data.py --split events_test|events_pits_test --out_dir logs/wm_data/w7_<split>`;
-  - train: `... -m models.world_model_jepa.train --data logs/wm_data/w4_train_nominal --name <name> --reg vicreg|ema|recon --d 128 --L 3`
-    (~1.5–2.3 h per 20-epoch run on the laptop), then `... -m models.world_model_jepa.refit_heads --run logs/wm/<run> --data logs/wm_data/w4_train`;
-  - compare: `... -m models.world_model_jepa.compare --stage select report --model A=ensemble:<ckpt> --model B=latent:<ckpt> --out experiments/w7_jepa_wm`,
-    then `--stage summary --baseline A`; probes: `... -m models.world_model_jepa.probes --model ...`;
-  - tests: `... -m pytest models/world_model_jepa`.
+- W7 A_cov vs A (`experiments/w7_acov/`; JEPA dropped, its commands are in `cloud/jepa/README.md`):
+  - all stages, resumable, one GPU job at a time: `experiments/w7_acov/run_all.sh [train] [report] [summary]`
+    (A seeds 1-2 retrained, then `models.world_model_jepa.compare --stage select report` per ensemble, which gives the
+    NAME and NAME_cov detectors, then `--stage summary --baseline A`);
+  - tests: `... -m pytest models/world_model models/world_model_jepa`.
 - Experiment 1, closed loop (`experiments/w8_closed_loop/`):
   - all Isaac runs, resumable, one GPU job at a time: `experiments/w8_closed_loop/run_all.sh [A] [B] [S] [C] [summary]`;
   - one run: `python isaac/eval_risk_slowdown.py --terrain events_test --mode surprisal --response hold --wm_run logs/wm/<run> --fixed_command --num_envs 4095 --run_id <id> --out experiments/w8_closed_loop/isaac/results.jsonl --v2 ... --v1 ...`;

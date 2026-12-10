@@ -1,9 +1,20 @@
 # W7: a second world model (JEPA-style latent dynamics) against the W4–5 ensemble
 
-**Status (2026-11-09).**
-- **Done:** code, unit tests, the local smoke and pipeline checks below, and the two report-only data splits.
-- **Pending:** the training runs, on a rented GPU (`cloud/jepa/README.md`, `cloud/jepa/run_all.sh`).
-- **Results:** none yet.
+**Status: dropped on 2026-12-10.** The full training runs were never made, so there are no results for B or C.
+- **What exists.** The code, unit tests, the local smoke and pipeline checks, the pilots below, and the two
+  report-only data splits.
+- **Why it was dropped.** The pilots gave no sign that B would beat A, and the deadline (W9–10) left no room for
+  the ~7–10 h cloud run plus its analysis.
+  - At 20k iterations B detected 0.29 of the key events within 2 s, against A's 0.83.
+  - Its per-step signal on ice was about half of A's.
+  - Its encoder gave joint velocities, where slipping shows, only 3 % of its sensitivity.
+  - Neither representation encodes friction (probes below).
+- **What continues.** The A_cov control (residual whitening of the deployed ensemble, no new model) continues in
+  `../w7_acov/`, with 3 seeds and a fixed decision rule.
+- **Kept for reference.** The code (`models/world_model_jepa/`, whose `compare.py` A_cov uses) and `cloud/jepa/` are
+  not deleted.
+
+The original plan follows unchanged.
 
 ## Question
 The deployed world model (A, `models/world_model/`, `experiments/w5_surprisal/`) is an ensemble of Gaussian MLPs.

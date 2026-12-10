@@ -328,6 +328,20 @@ def paired_boot(a: np.ndarray, b: np.ndarray, n: int = 2000, seed: int = 0) -> d
     return {"diff": float(dlt.mean()), "ci95": [float(np.quantile(bs, 0.025)), float(np.quantile(bs, 0.975))], "units": int(len(dlt))}
 
 
+def strat_paired_boot(cells: list, n: int = 2000, seed: int = 0) -> dict:
+    """Mean over cells of the per-cell mean of b - a, with a bootstrap CI that resamples units within each cell.
+    cells: [(a, b)] with a, b [units of that cell]. With one cell per (policy, key event) this is the difference
+    of key_detect_2s_events_test (an unweighted mean over cells), not the pooled mean over all envs."""
+    rng = np.random.default_rng(seed)
+    d = [b.astype(float) - a.astype(float) for a, b in cells]
+    d = [x for x in d if len(x)]
+    if not d:
+        return {"diff": float("nan"), "ci95": [float("nan")] * 2, "units": 0, "cells": 0}
+    bs = [np.mean([x[rng.integers(0, len(x), len(x))].mean() for x in d]) for _ in range(n)]
+    return {"diff": float(np.mean([x.mean() for x in d])), "ci95": [float(np.quantile(bs, 0.025)), float(np.quantile(bs, 0.975))],
+            "units": int(sum(len(x) for x in d)), "cells": len(d)}
+
+
 def stage_summary(args, policies):
     root = Path(args.out) / "models"
     reports, arrays = {}, {}
@@ -396,6 +410,9 @@ def stage_summary(args, policies):
                         A = np.mean([ev_hits(m_, pi, eid, w) for m_ in groups[base]], axis=0)
                         B = np.mean([ev_hits(m_, pi, eid, w) for m_ in groups[g]], axis=0)
                         res[f"{p}/{e}/detect_{tag}"] = paired_boot(A, B)
+            seed_avg = lambda grp, pi, e: np.mean([ev_hits(m_, pi, ev_names.index(e), 100) for m_ in groups[grp]], axis=0)  # noqa: E731
+            res["key_detect_2s"] = strat_paired_boot([(seed_avg(base, pi, e), seed_avg(g, pi, e))
+                                                      for pi in range(len(policies)) for e in KEY_EVENTS])
             for ci, c in enumerate(CLASSES):
                 A = np.mean([arrays[m_]["ice_hit_1s"][arrays[m_]["ice_cls"] == ci] for m_ in groups[base]], axis=0)
                 B = np.mean([arrays[m_]["ice_hit_1s"][arrays[m_]["ice_cls"] == ci] for m_ in groups[g]], axis=0)
@@ -410,6 +427,10 @@ def stage_summary(args, policies):
         vals = [s["key_detect_2s_events_test"], s["v1/foot_0.05/detect_2s"], s["v2/foot_0.05/detect_2s"], s["v1/mu_0.3/detect_2s"],
                 s["v2/mu_0.3/detect_2s"], s["ice/hidden_falls_1s"], s["ice/visible_falls_1s"], s["v2/fa_geo"]]
         print(f"{g:14s} " + " ".join(f"{v['mean']:9.3f}" for v in vals))
+    for k, res in paired.items():
+        r = res["key_detect_2s"]
+        print(f"[compare] {k}: key detection (2 s, events_test, seed-averaged) {r['diff']:+.4f}  "
+              f"95 % CI [{r['ci95'][0]:+.4f}, {r['ci95'][1]:+.4f}]  ({r['cells']} cells, {r['units']} envs)")
     print(f"[compare] wrote {Path(args.out) / 'results.json'}", flush=True)
 
 
