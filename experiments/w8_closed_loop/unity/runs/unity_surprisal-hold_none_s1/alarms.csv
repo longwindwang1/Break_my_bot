@@ -1,0 +1,4 @@
+run_id,env,step,kind,policy
+unity_surprisal-hold_none_s1,112,394,spike,v1
+unity_surprisal-hold_none_s1,57,985,spike,v2
+unity_surprisal-hold_none_s1,90,279,spike,v2
