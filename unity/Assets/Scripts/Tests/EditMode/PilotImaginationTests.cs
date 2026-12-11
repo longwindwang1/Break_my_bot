@@ -165,8 +165,9 @@ namespace BMB.Tests
             Assert.IsTrue(pilot.GuardActive);
             Assert.IsTrue(result.observation.guard_active);
             world.Run(0.05f);
-            var cmd = robot.CommandOverride.Value;
+            var cmd = robot.Command;  // the controller's alarm response caps the pilot's command
             Assert.LessOrEqual(new Vector2(cmd.x, cmd.y).magnitude, 0.3f + 1e-5f, "cautious gait");
+            Assert.AreEqual(AlarmResponseMode.Hold, robot.Response.Mode);
             Assert.AreEqual("running", pilot.Order.State.ToString().ToLowerInvariant(), "the order goes on, slower");
 
             // Off the ice the cap lifts once no alarm came for the hold time.
@@ -174,6 +175,10 @@ namespace BMB.Tests
             world.Run(ClaudePilot.GuardHoldSeconds + 3f);
             Assert.IsFalse(pilot.GuardActive);
             Assert.AreEqual(0.8f, robot.CommandOverride.Value.x, 0.05f);
+            Assert.AreEqual(0.8f, robot.Command.x, 0.05f);
+
+            pilot.Release();
+            Assert.AreEqual(AlarmResponseMode.Off, robot.Response.Mode, "the player's setting is back");
         }
     }
 }
