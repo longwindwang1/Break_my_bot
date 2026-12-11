@@ -81,7 +81,14 @@ namespace BMB
         /// <summary>Physics scene the robot lives in (play scene or a headless preview scene).</summary>
         public PhysicsScene Physics => physics;
         public string LastFallReason { get; private set; }
+        /// <summary>The command the policy got at the last policy step (after the alarm response).</summary>
         public Vector3 Command { get; private set; }
+        /// <summary>The command before the alarm response (override or command source).</summary>
+        public Vector3 RawCommand { get; private set; }
+        /// <summary>Answer to world-model alarms (§13.1): Off by default; the HUD and the pilot's guard set it.</summary>
+        public AlarmResponse Response { get; private set; }
+        /// <summary>Policy steps since the last reset (the step the next policy step will have, between steps).</summary>
+        public int EpisodeStep => itf == null ? 0 : physicsStep / itf.Timing.Decimation;
         /// <summary>Base height above the terrain directly below it.</summary>
         public float BaseHeight => body.BasePosition.y - GroundHeightAt(body.BasePosition);
         public int Falls { get; private set; }
@@ -184,7 +191,12 @@ namespace BMB
             if (ownsWm)
                 wmRunner = WorldModelRunner.Load(itf);
             monitor = new WorldModelMonitor(itf, variant, wmRunner, wmSurprisal);
-            monitor.Alarmed += m => SurpriseAlarm?.Invoke(this, m);
+            monitor.Alarmed += m =>
+            {
+                if (Response.ListenToMonitor)
+                    Response.OnAlarm(m.EpisodeStep, m.Detector.CusumAlarm);
+                SurpriseAlarm?.Invoke(this, m);
+            };
         }
 
         /// <summary>Where the robot returns on reset (Unity frame; y is recomputed from the terrain).</summary>
@@ -217,6 +229,7 @@ namespace BMB
                 scan = new float[scanner.Count];
             }
             footDriver = new FootFrictionDriver(body, itf, footFriction) { Zones = frictionZones };
+            Response = new AlarmResponse(itf.Timing.PolicyDt, itf.Policy("v2").CautiousGait);
             if (worldModel)
                 CreateMonitor();
 
@@ -260,6 +273,7 @@ namespace BMB
             Array.Copy(itf.DefaultJointPos, qTarget, qTarget.Length);
             builder.Reset();
             monitor?.Reset();
+            Response.Clear();
             physicsStep = 0;
             trialStart = spawnPosition;
             trialHeading = spawnRotation;
@@ -290,7 +304,14 @@ namespace BMB
 
         void PolicyStep()
         {
-            Command = CommandOverride ?? (commandSource != null ? commandSource.Command : Vector3.zero);
+            var episodeStep = physicsStep / itf.Timing.Decimation;
+            if (Response.PendingHistoryReset)
+            {
+                builder.Reset();  // the next Build refills the history with this frame, as at an episode start
+                Response.PendingHistoryReset = false;
+            }
+            RawCommand = CommandOverride ?? (commandSource != null ? commandSource.Command : Vector3.zero);
+            Command = Response.Filter(RawCommand, episodeStep);
             var state = new RobotState
             {
                 BaseRotation = body.BaseRotation,
@@ -305,7 +326,7 @@ namespace BMB
             for (var i = 0; i < actions.Length; i++)
                 qTarget[i] = itf.DefaultJointPos[i] + itf.Action.Scale * actions[i];
             Array.Copy(actions, lastAction, actions.Length);
-            monitor?.Step(obs, actions, physicsStep / itf.Timing.Decimation);
+            monitor?.Step(obs, actions, episodeStep);
 
             heightSum += BaseHeight;
             heightSamples++;
