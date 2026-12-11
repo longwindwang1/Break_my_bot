@@ -1,6 +1,7 @@
 using BMB.Editor;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 namespace BMB.Tests
 {
@@ -94,6 +95,34 @@ namespace BMB.Tests
             robot.ResetRobot();
             PolicyStep();
             Assert.AreEqual(Fast, robot.Command, "a reset clears the hold");
+        }
+
+        [Test]
+        public void Hud_toggle_and_cautious_label()
+        {
+            using var world = HeadlessWorld.Create(flatGround: false);
+            var level = world.AddLevelGround(new Vector2(10f, 10f));
+            var robot = world.AddRobot("v2", Vector3.zero, worldModel: true);
+            var manager = world.AddDisturbances(robot, level: level);
+            var root = UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEngine.UIElements.VisualTreeAsset>(PlaygroundScene.HudPath).CloneTree();
+            var commands = world.Add(new GameObject("Commands")).AddComponent<CommandSource>();
+            var ui = world.Add(new GameObject("UI")).AddComponent<GameUI>();
+            ui.Bind(root, manager, commands);
+            for (var i = 0; i < robot.Interface.Timing.Decimation; i++)
+                world.Step();
+
+            Assert.AreEqual(AlarmResponseMode.Off, robot.Response.Mode, "off by default");
+            ui.ToggleAutoCaution();
+            Assert.AreEqual(AlarmResponseMode.Hold, robot.Response.Mode);
+            var label = root.Q<UnityEngine.UIElements.Label>("wm-caution");
+            ui.Refresh();
+            Assert.AreEqual(UnityEngine.UIElements.DisplayStyle.None, label.style.display.value);
+            robot.Response.OnAlarm(robot.EpisodeStep - 1, cusum: false);
+            ui.Refresh();
+            Assert.AreEqual(UnityEngine.UIElements.DisplayStyle.Flex, label.style.display.value);
+            StringAssert.StartsWith("CAUTIOUS 2.0", label.text);
+            ui.ToggleAutoCaution();
+            Assert.AreEqual(AlarmResponseMode.Off, robot.Response.Mode);
         }
 
         [Test]

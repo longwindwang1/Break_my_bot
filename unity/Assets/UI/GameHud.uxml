@@ -55,6 +55,7 @@
                         <ui:Label text="WORLD MODEL" class="card-title" />
                         <ui:VisualElement class="spacer" picking-mode="Ignore" />
                         <ui:Label name="wm-alarm" text="SURPRISE" class="wm-alarm" />
+                        <ui:Label name="wm-caution" class="wm-caution" />
                         <ui:Label name="wm-cal" class="wm-cal" />
                     </ui:VisualElement>
                     <ui:VisualElement name="wm-graph-slot" class="wm-graph-slot" picking-mode="Ignore" />

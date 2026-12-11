@@ -45,7 +45,8 @@ namespace BMB
 
         // world model card
         VisualElement wmCard, wmCusum;
-        Label wmCal, wmSurprise, wmFall, wmAlarm;
+        Label wmCal, wmSurprise, wmFall, wmAlarm, wmCaution;
+        Button cautionButton;
         SurprisalGraph wmGraph;
         Button ghostButton;
         NeonSlider ghostAhead;
@@ -311,6 +312,7 @@ namespace BMB
             wmCard = root.Q("wm-card");
             wmCal = root.Q<Label>("wm-cal");
             wmAlarm = root.Q<Label>("wm-alarm");
+            wmCaution = root.Q<Label>("wm-caution");
             wmSurprise = root.Q<Label>("wm-surprise");
             wmFall = root.Q<Label>("wm-fall");
             wmCusum = root.Q("wm-cusum");
@@ -325,6 +327,9 @@ namespace BMB
             controls.Clear();
             ghostButton = null;
             ghostAhead = null;
+            cautionButton = new Button(ToggleAutoCaution) { text = "AUTO-CAUTION" };
+            cautionButton.AddToClassList("seg");
+            Tip(cautionButton, "After a world-model alarm, hold the cautious gait (≤ 0.3 m/s) for 2 s. With the AI pilot driving this is its GUARD");
             if (ghost != null)
             {
                 ghostButton = new Button(() => ghost.Show = !ghost.Show) { text = "GHOST" };
@@ -339,6 +344,7 @@ namespace BMB
                 });
                 controls.Add(ghostAhead);
             }
+            controls.Add(cautionButton);  // after the ghost controls
             SampleFrom(manager.Controller);
         }
 
@@ -390,12 +396,41 @@ namespace BMB
             var alarmOn = Time.unscaledTime < alarmShownUntil;
             wmAlarm.style.display = alarmOn ? DisplayStyle.Flex : DisplayStyle.None;
             wmAlarm.text = $"SURPRISE · {lastAlarmKind}";
+            var resp = c.Response;
+            var auto = resp != null && resp.Mode != AlarmResponseMode.Off;
+            cautionButton?.EnableInClassList("on", auto);
+            if (wmCaution != null)
+            {
+                var step = c.EpisodeStep;
+                var cautious = resp != null && resp.IsCautious(step);
+                wmCaution.style.display = cautious ? DisplayStyle.Flex : DisplayStyle.None;
+                if (cautious)
+                {
+                    var left = resp.SecondsLeft(step);
+                    wmCaution.text = float.IsPositiveInfinity(left) ? (resp.Latched ? "LATCHED" : "CAUTIOUS") : $"CAUTIOUS {left:0.0} s";
+                }
+            }
             if (ghostButton != null)
             {
                 ghostButton.EnableInClassList("on", ghost.Show);
                 ghostAhead.style.display = ghost.Show ? DisplayStyle.Flex : DisplayStyle.None;
                 ghostAhead.Refresh();
             }
+        }
+
+        /// <summary>The player's auto-caution (Off / Hold); while the AI pilot drives, the same switch is its guard.</summary>
+        public void ToggleAutoCaution()
+        {
+            var c = manager != null ? manager.Controller : null;
+            if (c == null || c.Response == null)
+                return;
+            if (pilot != null && pilot.Engaged)
+            {
+                pilot.Guard = !pilot.Guard;
+                return;
+            }
+            c.Response.Mode = c.Response.Mode == AlarmResponseMode.Off ? AlarmResponseMode.Hold : AlarmResponseMode.Off;
+            c.Response.HoldSeconds = AlarmResponse.DefaultHoldSeconds;
         }
 
         // --- AI pilot card ---------------------------------------------------------------------------------------------

@@ -739,6 +739,18 @@ Button.btn .neon-icon {
     border-color: rgba(57, 255, 136, 0.6);
 }
 
+.wm-caution {
+    display: none;
+    font-size: 10px;
+    letter-spacing: 2px;
+    color: #070B14;
+    background-color: var(--amber);
+    border-radius: 9px;
+    padding: 1px 8px;
+    margin: 0 6px 6px 0;
+    -unity-font-style: bold;
+}
+
 .wm-alarm {
     font-size: 10px;
     letter-spacing: 2px;
