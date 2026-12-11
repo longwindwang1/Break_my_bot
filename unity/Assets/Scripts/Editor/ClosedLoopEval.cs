@@ -346,6 +346,16 @@ namespace BMB.Editor
                 var trains = new Dictionary<(int, int), List<(int, bool)>>();
                 foreach (var arm in arms)
                 {
+                    // resume: a run whose per_env.csv exists is kept (yoked-hold reads surprisal-hold's alarms.csv)
+                    var doneDir = Path.Combine(o.OutDir, "runs", RunId(arm, ev, seed));
+                    if (File.Exists(Path.Combine(doneDir, "per_env.csv")))
+                    {
+                        if (arm == "surprisal-hold")
+                            LoadTrains(Path.Combine(doneDir, "alarms.csv"), o, trains);
+                        done++;
+                        Debug.Log($"[BMB] experiment 1: {RunId(arm, ev, seed)} exists, skipped ({done}/{total})");
+                        continue;
+                    }
                     var armClock = Stopwatch.StartNew();
                     using (var it = RunArm(arm, ev, seed, o, trains))
                         while (it.MoveNext())
@@ -359,6 +369,25 @@ namespace BMB.Editor
                 }
             }
             Debug.Log($"[BMB] experiment 1 done in {clock.Elapsed.TotalMinutes:F1} min: {o.OutDir}");
+        }
+
+        /// <summary>Alarm trains of a finished surprisal-hold run, from its alarms.csv (key: policy index, env).</summary>
+        public static void LoadTrains(string alarmsCsv, Options o, Dictionary<(int, int), List<(int, bool)>> trains)
+        {
+            for (var p = 0; p < o.Policies.Length; p++)
+                for (var e = 0; e < o.RobotsPerPolicy; e++)
+                    trains[(p, e)] = new List<(int, bool)>();
+            foreach (var line in File.ReadLines(alarmsCsv).Skip(1))
+            {
+                var f = line.Split(',');
+                if (f.Length < 5)
+                    continue;
+                var p = Array.FindIndex(o.Policies, x => x.Name == f[4]);
+                if (p < 0)
+                    throw new InvalidDataException($"unknown policy '{f[4]}' in {alarmsCsv}");
+                trains[(p, int.Parse(f[1], CultureInfo.InvariantCulture))]
+                    .Add((int.Parse(f[2], CultureInfo.InvariantCulture), f[3] == "cusum"));
+            }
         }
 
         public static void RunSync(Options o)
