@@ -1,17 +1,25 @@
-/* Break My Bot — neon instrument theme for the game HUD (UI Toolkit). Reference resolution 1920 × 1080. */
+/* Break My Bot: clean, modern dark HUD theme (UI Toolkit). Reference resolution 1920 x 1080.
+   (The file keeps its old name "Neon.uss" because the UXML, GameUI and the theme refer to it.)
+   One accent colour; green / amber / red / ice are status colours only. Spacing steps: 4 / 8 / 12 / 16. */
 
 :root {
-    --cyan: #00E5FF;
-    --magenta: #FF2BD6;
-    --green: #39FF88;
-    --red: #FF3B5C;
-    --amber: #FFB547;
-    --ice: #4DB8FF;
-    --text: #D8F7FF;
-    --dim: #6E8CA0;
-    --bg: rgba(7, 11, 20, 0.84);
-    --line: rgba(0, 229, 255, 0.38);
-    --line-bright: rgba(0, 229, 255, 0.85);
+    --accent: #5BD6FF;
+    --accent-soft: rgba(91, 214, 255, 0.16);
+    --accent-line: rgba(91, 214, 255, 0.55);
+    --green: #4ADE80;
+    --red: #F87171;
+    --amber: #FBBF24;
+    --ice: #7DD3FC;
+    --violet: #A78BFA;
+    --text: #E6EDF5;
+    --text-2: #B4BFCD;
+    --dim: #8794A6;
+    --bg: rgba(12, 16, 24, 0.90);
+    --bg-solid: rgba(10, 13, 20, 0.96);
+    --hair: rgba(255, 255, 255, 0.09);
+    --fill: rgba(255, 255, 255, 0.06);
+    --fill-hover: rgba(255, 255, 255, 0.12);
+    --track: rgba(255, 255, 255, 0.10);
 }
 
 /* ---- layout ------------------------------------------------------------------------------------------------- */
@@ -37,9 +45,8 @@
 .panel {
     background-color: var(--bg);
     border-width: 1px;
-    border-color: var(--line);
-    border-top-color: var(--line-bright);
-    border-radius: 10px;
+    border-color: var(--hair);
+    border-radius: 14px;
 }
 
 .middle {
@@ -60,77 +67,73 @@
     flex-direction: row;
     align-items: center;
     height: 56px;
-    padding: 0 10px 0 18px;
+    padding: 0 12px 0 20px;
 }
 
 .title {
-    font-size: 22px;
+    font-size: 18px;
     -unity-font-style: bold;
-    letter-spacing: 5px;
-    color: var(--cyan);
-    text-shadow: 0 0 10px rgba(0, 229, 255, 0.95);
-    margin-right: 22px;
+    letter-spacing: 4px;
+    color: var(--text);
+    margin-right: 16px;
+    padding-bottom: 3px;
+    border-bottom-width: 2px;
+    border-bottom-color: var(--accent);
 }
 
 .chip {
-    font-size: 12px;
+    font-size: 11px;
     letter-spacing: 2px;
-    color: var(--cyan);
-    border-width: 1px;
-    border-color: rgba(0, 229, 255, 0.55);
-    border-radius: 12px;
-    padding: 4px 12px;
-    margin-right: 10px;
+    color: var(--text-2);
+    background-color: var(--fill);
+    border-width: 0;
+    border-radius: 14px;
+    padding: 5px 12px;
+    margin-right: 8px;
     -unity-text-align: middle-center;
 }
 
 Button.chip {
-    background-color: rgba(57, 255, 136, 0.08);
-    border-color: rgba(57, 255, 136, 0.7);
+    background-color: rgba(74, 222, 128, 0.14);
     color: var(--green);
-    text-shadow: 0 0 8px rgba(57, 255, 136, 0.8);
     height: 28px;
     transition-duration: 0.15s;
 }
 
 Button.chip:hover {
-    background-color: rgba(57, 255, 136, 0.18);
+    background-color: rgba(74, 222, 128, 0.26);
 }
 
 Button.chip.hard {
-    background-color: rgba(255, 59, 92, 0.16);
-    border-color: var(--red);
+    background-color: rgba(248, 113, 113, 0.16);
     color: var(--red);
-    text-shadow: 0 0 10px rgba(255, 59, 92, 0.95);
 }
 
 Button.chip.hard:hover {
-    background-color: rgba(255, 59, 92, 0.28);
+    background-color: rgba(248, 113, 113, 0.28);
 }
 
 .readout {
     font-size: 15px;
-    color: var(--cyan);
-    margin-left: 24px;
+    color: var(--text);
+    margin-left: 20px;
     min-width: 96px;
     -unity-text-align: middle-right;
-    text-shadow: 0 0 6px rgba(0, 229, 255, 0.6);
 }
 
 .readout.alert {
     color: var(--red);
-    text-shadow: 0 0 8px rgba(255, 59, 92, 0.9);
 }
 
 .top-buttons {
     flex-direction: row;
-    margin-left: 18px;
+    margin-left: 16px;
 }
 
 /* The player's speed limit, next to the mode chip (top left). */
 .speed-limit {
     width: 210px;
-    margin-left: 6px;
+    margin-left: 8px;
 }
 
 .speed-limit .neon-slider {
@@ -140,37 +143,42 @@ Button.chip.hard:hover {
 /* ---- icon buttons ------------------------------------------------------------------------------------------- */
 
 .neon-icon {
-    width: 26px;
-    height: 26px;
-    --icon-color: #00E5FF;
+    width: 24px;
+    height: 24px;
+    --icon-color: #C0CAD6;
 }
 
 Button.icon-btn, Button.round-btn {
     width: 40px;
     height: 40px;
-    margin: 0 0 0 6px;
+    margin: 0 0 0 4px;
     padding: 0;
     align-items: center;
     justify-content: center;
-    background-color: rgba(0, 229, 255, 0.05);
-    border-width: 1px;
-    border-color: var(--line);
+    background-color: transparent;
+    border-width: 0;
     border-radius: 20px;
-    transition-duration: 0.12s;
+    transition-duration: 0.15s;
 }
 
 Button.icon-btn:hover, Button.round-btn:hover {
-    background-color: rgba(0, 229, 255, 0.16);
-    border-color: var(--line-bright);
+    background-color: var(--fill-hover);
 }
 
 Button.icon-btn:active, Button.round-btn:active, Button.round-btn.held {
-    background-color: rgba(255, 43, 214, 0.25);
-    border-color: var(--magenta);
+    background-color: var(--accent-soft);
+}
+
+Button.icon-btn:hover .neon-icon, Button.round-btn:hover .neon-icon {
+    --icon-color: #E6EDF5;
+}
+
+Button.icon-btn.on {
+    background-color: var(--accent-soft);
 }
 
 Button.icon-btn.on .neon-icon {
-    --icon-color: #FF2BD6;
+    --icon-color: #5BD6FF;
 }
 
 Button.round-btn.small {
@@ -192,49 +200,48 @@ Button.round-btn.small .neon-icon {
 }
 
 .rail-btn {
-    width: 54px;
-    height: 54px;
-    margin: 5px 0;
-    border-radius: 12px;
-    border-width: 1px;
-    border-color: var(--line);
-    background-color: rgba(0, 229, 255, 0.04);
+    width: 52px;
+    height: 52px;
+    margin: 4px 0;
+    border-radius: 14px;
+    border-width: 0;
+    background-color: transparent;
     align-items: center;
     justify-content: center;
-    transition-duration: 0.12s;
+    transition-duration: 0.15s;
 }
 
 .rail-btn .neon-icon {
-    width: 32px;
-    height: 32px;
+    width: 30px;
+    height: 30px;
 }
 
 .rail-btn:hover {
-    background-color: rgba(0, 229, 255, 0.14);
-    border-color: var(--line-bright);
+    background-color: var(--fill-hover);
 }
 
 .rail-btn.on {
-    background-color: rgba(255, 43, 214, 0.16);
-    border-color: var(--magenta);
+    background-color: var(--accent-soft);
+    border-width: 1px;
+    border-color: var(--accent-line);
 }
 
 .rail-btn.on .neon-icon {
-    --icon-color: #FF2BD6;
+    --icon-color: #5BD6FF;
 }
 
 .rail-btn.locked {
-    opacity: 0.45;
+    opacity: 0.4;
 }
 
 .rail-btn.locked .neon-icon {
-    --icon-color: #6E8CA0;
+    --icon-color: #6B7686;
 }
 
 .rail-key {
     position: absolute;
-    left: 4px;
-    top: 2px;
+    left: 5px;
+    top: 3px;
     font-size: 10px;
     color: var(--dim);
 }
@@ -258,35 +265,40 @@ Button.round-btn.small .neon-icon {
     flex-direction: row;
     align-items: center;
     margin-bottom: 8px;
+    min-height: 24px;
 }
 
 .card-icon-slot .neon-icon {
     width: 22px;
     height: 22px;
-    margin-right: 10px;
-    --icon-color: #FF2BD6;
+    margin-right: 8px;
+    --icon-color: #5BD6FF;
 }
 
 .card-title {
-    font-size: 13px;
+    font-size: 11px;
     letter-spacing: 3px;
-    color: var(--cyan);
+    color: var(--text-2);
     -unity-font-style: bold;
-    margin-bottom: 6px;
+    margin-bottom: 8px;
+}
+
+.card-head .card-title {
+    margin-bottom: 0;
 }
 
 .tool-card .card-title {
-    font-size: 17px;
-    color: var(--magenta);
-    text-shadow: 0 0 10px rgba(255, 43, 214, 0.8);
+    font-size: 15px;
+    letter-spacing: 2px;
+    color: var(--text);
     margin-bottom: 0;
 }
 
 .sub-title {
     font-size: 11px;
     letter-spacing: 2px;
-    color: #8FA9BA;
-    margin-top: 10px;
+    color: var(--dim);
+    margin-top: 12px;
 }
 
 .tool-card {
@@ -298,7 +310,7 @@ Button.round-btn.small .neon-icon {
     font-size: 12px;
     color: var(--dim);
     white-space: normal;
-    margin-top: 10px;
+    margin-top: 12px;
 }
 
 .info {
@@ -310,7 +322,7 @@ Button.round-btn.small .neon-icon {
 /* ---- slider ----------------------------------------------------------------------------------------------------- */
 
 .neon-slider {
-    margin: 7px 0;
+    margin: 8px 0;
 }
 
 .slider-head {
@@ -320,17 +332,16 @@ Button.round-btn.small .neon-icon {
 
 .slider-head #label {
     font-size: 13px;
-    color: #A9C3D3;
+    color: var(--text-2);
 }
 
 .slider-head #value {
     font-size: 14px;
-    color: var(--cyan);
+    color: var(--text);
 }
 
 .neon-slider.outside .slider-head #value {
     color: var(--red);
-    text-shadow: 0 0 8px rgba(255, 59, 92, 0.9);
 }
 
 .slider-track {
@@ -340,24 +351,24 @@ Button.round-btn.small .neon-icon {
 
 .slider-rail, .slider-training, .slider-fill {
     position: absolute;
-    top: 8px;
-    height: 4px;
+    top: 9px;
+    height: 3px;
     border-radius: 2px;
 }
 
 .slider-rail {
     left: 0;
     right: 0;
-    background-color: rgba(110, 140, 160, 0.25);
+    background-color: var(--track);
 }
 
 .slider-training {
-    background-color: rgba(57, 255, 136, 0.22);
+    background-color: rgba(74, 222, 128, 0.28);
 }
 
 .slider-fill {
     left: 0;
-    background-color: var(--cyan);
+    background-color: var(--accent);
 }
 
 .neon-slider.outside .slider-fill {
@@ -366,35 +377,36 @@ Button.round-btn.small .neon-icon {
 
 .slider-marker {
     position: absolute;
-    top: 3px;
+    top: 4px;
     width: 2px;
-    height: 14px;
+    height: 13px;
     margin-left: -1px;
+    border-radius: 1px;
     background-color: var(--green);
 }
 
 .slider-knob {
     position: absolute;
     top: 3px;
-    width: 14px;
-    height: 14px;
+    width: 15px;
+    height: 15px;
     margin-left: -7px;
-    border-radius: 7px;
-    background-color: var(--cyan);
-    border-width: 2px;
-    border-color: #070B14;
+    border-radius: 8px;
+    background-color: #F4F8FC;
+    border-width: 3px;
+    border-color: var(--accent);
 }
 
 .neon-slider.outside .slider-knob {
-    background-color: var(--red);
+    border-color: var(--red);
 }
 
 /* ---- segmented choices, switches, buttons ------------------------------------------------------------------- */
 
 .field-label {
-    font-size: 13px;
-    color: #A9C3D3;
-    margin-top: 6px;
+    font-size: 12px;
+    color: var(--text-2);
+    margin-top: 8px;
     margin-bottom: 4px;
 }
 
@@ -406,27 +418,23 @@ Button.round-btn.small .neon-icon {
 Button.seg {
     height: 28px;
     margin: 0 4px 4px 0;
-    padding: 0 11px;
+    padding: 0 12px;
     font-size: 13px;
-    color: #A9C3D3;
-    background-color: rgba(0, 229, 255, 0.05);
-    border-width: 1px;
-    border-color: var(--line);
-    border-radius: 6px;
-    transition-duration: 0.12s;
+    color: var(--text-2);
+    background-color: var(--fill);
+    border-width: 0;
+    border-radius: 14px;
+    transition-duration: 0.15s;
 }
 
 Button.seg:hover {
     color: var(--text);
-    border-color: var(--line-bright);
-    background-color: rgba(0, 229, 255, 0.12);
+    background-color: var(--fill-hover);
 }
 
 Button.seg.on {
-    color: #FFE3FA;
-    border-color: var(--magenta);
-    background-color: rgba(255, 43, 214, 0.22);
-    text-shadow: 0 0 8px rgba(255, 43, 214, 0.9);
+    color: var(--accent);
+    background-color: var(--accent-soft);
 }
 
 .btn-row {
@@ -440,47 +448,42 @@ Button.seg.on {
 
 Button.btn {
     height: 32px;
-    margin: 6px 6px 0 0;
-    padding: 0 10px;
+    margin: 8px 8px 0 0;
+    padding: 0 12px;
     flex-direction: row;
     align-items: center;
     justify-content: center;
     font-size: 13px;
     letter-spacing: 1px;
     color: var(--text);
-    background-color: rgba(0, 229, 255, 0.08);
-    border-width: 1px;
-    border-color: var(--line);
-    border-radius: 6px;
-    transition-duration: 0.12s;
+    background-color: var(--fill);
+    border-width: 0;
+    border-radius: 8px;
+    transition-duration: 0.15s;
 }
 
 Button.btn:hover {
-    background-color: rgba(0, 229, 255, 0.2);
-    border-color: var(--line-bright);
+    background-color: var(--fill-hover);
 }
 
 Button.btn:active, Button.btn.active {
-    background-color: rgba(255, 43, 214, 0.2);
-    border-color: var(--magenta);
-    color: var(--magenta);
+    background-color: var(--accent-soft);
+    color: var(--accent);
 }
 
 Button.btn.danger {
     color: var(--red);
-    border-color: rgba(255, 59, 92, 0.55);
-    background-color: rgba(255, 59, 92, 0.07);
+    background-color: rgba(248, 113, 113, 0.10);
 }
 
 Button.btn.danger:hover {
-    background-color: rgba(255, 59, 92, 0.2);
-    border-color: var(--red);
+    background-color: rgba(248, 113, 113, 0.22);
 }
 
 Button.btn .neon-icon {
     width: 16px;
     height: 16px;
-    margin-right: 6px;
+    margin-right: 8px;
 }
 
 /* ---- robot card ----------------------------------------------------------------------------------------------- */
@@ -496,18 +499,18 @@ Button.btn .neon-icon {
 .stat {
     flex-direction: row;
     justify-content: space-between;
-    margin: 3px 0;
+    margin: 4px 0;
 }
 
 .stat-name {
-    font-size: 12px;
+    font-size: 11px;
     letter-spacing: 2px;
-    color: #8FA9BA;
+    color: var(--text-2);
 }
 
 .stat-value {
     font-size: 15px;
-    color: var(--cyan);
+    color: var(--text);
 }
 
 .stat-value.alert {
@@ -515,28 +518,30 @@ Button.btn .neon-icon {
 }
 
 .bar-track {
-    height: 8px;
+    height: 6px;
     margin: 2px 0 8px 0;
-    border-radius: 4px;
-    background-color: rgba(110, 140, 160, 0.2);
+    border-radius: 3px;
+    background-color: var(--track);
 }
 
 .bar {
     position: absolute;
     left: 0;
-    border-radius: 4px;
+    border-radius: 3px;
+    transition-property: background-color;
+    transition-duration: 0.15s;
 }
 
 .bar.cmd {
     top: 0;
-    height: 8px;
-    background-color: rgba(255, 43, 214, 0.35);
+    height: 6px;
+    background-color: rgba(91, 214, 255, 0.32);
 }
 
 .bar.actual {
-    top: 2px;
-    height: 4px;
-    background-color: var(--cyan);
+    top: 0;
+    height: 6px;
+    background-color: var(--accent);
 }
 
 .feet-slot {
@@ -547,7 +552,7 @@ Button.btn .neon-icon {
 .foot-diagram {
     width: 200px;
     height: 150px;
-    --line-color: rgba(0, 229, 255, 0.85);
+    --line-color: rgba(163, 175, 191, 0.85);
 }
 
 .foot-mu {
@@ -567,7 +572,6 @@ Button.btn .neon-icon {
 
 .foot-mu.ice {
     color: var(--ice);
-    text-shadow: 0 0 8px rgba(77, 184, 255, 0.9);
 }
 
 /* ---- events ----------------------------------------------------------------------------------------------------- */
@@ -599,7 +603,7 @@ Button.btn .neon-icon {
 .event-text {
     flex-shrink: 1;
     font-size: 12px;
-    color: var(--text);
+    color: var(--text-2);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -609,20 +613,20 @@ Button.btn .neon-icon {
     color: var(--red);
 }
 
-.event.push .event-bar { background-color: var(--magenta); }
+.event.push .event-bar { background-color: #F472B6; }
 .event.payload .event-bar { background-color: var(--amber); }
 .event.friction .event-bar { background-color: var(--ice); }
 .event.obstacle .event-bar { background-color: var(--green); }
 .event.fall .event-bar { background-color: var(--red); }
 .event.fall .event-text { color: var(--red); }
-.event.mode .event-bar { background-color: var(--cyan); }
-.event.deceptive .event-bar { background-color: #B26BFF; }
-.event.drag .event-bar { background-color: #FF7AE6; }
-.event.ball .event-bar { background-color: #FF8A1F; }
-.event.surprise .event-bar { background-color: #6C8CFF; }
-.event.surprise .event-text { color: #B9C8FF; }
+.event.mode .event-bar { background-color: var(--accent); }
+.event.deceptive .event-bar { background-color: var(--violet); }
+.event.drag .event-bar { background-color: #FB7185; }
+.event.ball .event-bar { background-color: #FB923C; }
+.event.surprise .event-bar { background-color: #818CF8; }
+.event.surprise .event-text { color: #C7D2FE; }
 .event.pilot .event-bar { background-color: #FFFFFF; }
-.event.pilot .event-text { color: #F2F7FF; }
+.event.pilot .event-text { color: var(--text); }
 .event.goal .event-bar { background-color: var(--green); }
 .event.goal .event-text { color: var(--green); }
 
@@ -637,7 +641,7 @@ Button.btn .neon-icon {
 .pilot-stats {
     flex-direction: row;
     justify-content: space-between;
-    margin: 4px 0 6px 0;
+    margin: 4px 0 8px 0;
 }
 
 .pilot-stat {
@@ -650,57 +654,56 @@ Button.btn .neon-icon {
     font-size: 10px;
     letter-spacing: 2px;
     color: var(--dim);
-    border-width: 1px;
-    border-color: rgba(110, 140, 160, 0.5);
-    border-radius: 9px;
-    padding: 1px 8px;
-    margin-bottom: 6px;
+    background-color: var(--fill);
+    border-radius: 10px;
+    padding: 2px 10px;
+    transition-duration: 0.15s;
 }
 
 .pilot-mode.on {
-    color: #070B14;
-    background-color: var(--cyan);
-    border-color: var(--cyan);
+    color: #08131A;
+    background-color: var(--accent);
     -unity-font-style: bold;
 }
 
 .pilot-flag {
     font-size: 10px;
     letter-spacing: 2px;
-    color: #070B14;
+    color: #1A1203;
     background-color: var(--amber);
-    border-radius: 9px;
-    padding: 1px 8px;
-    margin: 0 6px 6px 0;
+    border-radius: 10px;
+    padding: 2px 10px;
+    margin: 0 8px 0 0;
     -unity-font-style: bold;
 }
 
 .pilot-flag.danger {
     background-color: var(--red);
-    color: #FFFFFF;
+    color: #2A0A0A;
 }
 
 .pilot-flag.win {
     background-color: var(--green);
+    color: #04200F;
 }
 
 .pilot-order {
     font-size: 13px;
     white-space: normal;
-    margin-bottom: 2px;
+    margin-bottom: 4px;
 }
 
 .pilot-note {
     font-size: 12px;
     white-space: normal;
-    color: #9FE9FF;
+    color: var(--text-2);
     -unity-font-style: italic;
-    margin-bottom: 6px;
+    margin-bottom: 8px;
 }
 
 .pilot-progress {
     top: 0;
-    height: 8px;
+    height: 6px;
     background-color: var(--green);
 }
 
@@ -712,11 +715,9 @@ Button.btn .neon-icon {
 
 .wm-graph-slot {
     height: 56px;
-    margin: 0 0 6px 0;
-    border-width: 1px;
-    border-color: rgba(0, 229, 255, 0.18);
-    border-radius: 4px;
-    background-color: rgba(0, 229, 255, 0.03);
+    margin: 0 0 8px 0;
+    border-radius: 8px;
+    background-color: rgba(255, 255, 255, 0.04);
 }
 
 .wm-graph {
@@ -727,45 +728,43 @@ Button.btn .neon-icon {
     font-size: 10px;
     letter-spacing: 2px;
     color: var(--dim);
-    border-width: 1px;
-    border-color: rgba(110, 140, 160, 0.5);
-    border-radius: 9px;
-    padding: 1px 8px;
-    margin-bottom: 6px;
+    background-color: var(--fill);
+    border-radius: 10px;
+    padding: 2px 10px;
 }
 
 .wm-cal.unity {
     color: var(--green);
-    border-color: rgba(57, 255, 136, 0.6);
+    background-color: rgba(74, 222, 128, 0.14);
 }
 
 .wm-caution {
     display: none;
     font-size: 10px;
     letter-spacing: 2px;
-    color: #070B14;
+    color: #1A1203;
     background-color: var(--amber);
-    border-radius: 9px;
-    padding: 1px 8px;
-    margin: 0 6px 6px 0;
+    border-radius: 10px;
+    padding: 2px 10px;
+    margin: 0 8px 0 0;
     -unity-font-style: bold;
 }
 
 .wm-alarm {
     font-size: 10px;
     letter-spacing: 2px;
-    color: #070B14;
-    background-color: var(--magenta);
-    border-radius: 9px;
-    padding: 1px 8px;
-    margin: 0 6px 6px 0;
+    color: #2A0A0A;
+    background-color: var(--red);
+    border-radius: 10px;
+    padding: 2px 10px;
+    margin: 0 8px 0 0;
     -unity-font-style: bold;
 }
 
 .wm-cusum {
     top: 0;
-    height: 8px;
-    background-color: rgba(255, 43, 214, 0.75);
+    height: 6px;
+    background-color: rgba(167, 139, 250, 0.85);
 }
 
 .wm-cusum.hot {
@@ -773,7 +772,7 @@ Button.btn .neon-icon {
 }
 
 .wm-ghost {
-    margin-top: 6px;
+    margin-top: 8px;
 }
 
 .wm-ghost Button.seg {
@@ -804,6 +803,11 @@ Button.btn .neon-icon {
     height: 48px;
     border-radius: 24px;
     margin: 0 8px;
+    background-color: var(--fill);
+}
+
+.stick-panel Button.round-btn:hover {
+    background-color: var(--fill-hover);
 }
 
 .stick-slot {
@@ -815,9 +819,9 @@ Button.btn .neon-icon {
     width: 130px;
     height: 130px;
     border-radius: 65px;
-    border-width: 2px;
-    border-color: var(--line-bright);
-    background-color: rgba(0, 229, 255, 0.05);
+    border-width: 1px;
+    border-color: var(--hair);
+    background-color: rgba(255, 255, 255, 0.04);
 }
 
 .joystick-cross {
@@ -826,7 +830,7 @@ Button.btn .neon-icon {
     top: 12px;
     bottom: 12px;
     width: 1px;
-    background-color: rgba(0, 229, 255, 0.18);
+    background-color: rgba(255, 255, 255, 0.12);
 }
 
 .joystick-knob {
@@ -839,33 +843,36 @@ Button.btn .neon-icon {
     margin-top: -24px;
     border-radius: 24px;
     border-width: 2px;
-    border-color: var(--magenta);
-    background-color: rgba(255, 43, 214, 0.25);
+    border-color: var(--accent);
+    background-color: rgba(91, 214, 255, 0.22);
 }
 
 /* ---- overlays ---------------------------------------------------------------------------------------------------- */
 
 .tooltip {
     position: absolute;
-    padding: 5px 10px;
+    padding: 6px 12px;
     font-size: 12px;
     color: var(--text);
-    background-color: rgba(7, 11, 20, 0.95);
+    background-color: var(--bg-solid);
     border-width: 1px;
-    border-color: var(--line-bright);
-    border-radius: 6px;
+    border-color: var(--hair);
+    border-radius: 8px;
     display: none;
 }
 
 .toast {
     position: absolute;
     bottom: 190px;
-    left: 0;
-    right: 0;
+    align-self: center;
+    padding: 8px 20px;
+    font-size: 14px;
+    color: var(--text);
+    background-color: var(--bg-solid);
+    border-width: 1px;
+    border-color: var(--hair);
+    border-radius: 18px;
     -unity-text-align: middle-center;
-    font-size: 15px;
-    color: var(--cyan);
-    text-shadow: 0 0 10px rgba(0, 229, 255, 0.9);
     opacity: 0;
     transition-property: opacity;
     transition-duration: 0.3s;
@@ -881,20 +888,21 @@ Button.btn .neon-icon {
     top: 0;
     right: 0;
     bottom: 0;
-    background-color: rgba(2, 4, 10, 0.6);
+    background-color: rgba(4, 6, 10, 0.62);
     align-items: center;
     justify-content: center;
 }
 
 .help-card {
     width: 1180px;
-    padding: 22px 28px;
+    padding: 24px 32px;
+    background-color: var(--bg-solid);
 }
 
 .help-title {
-    font-size: 18px;
-    color: var(--magenta);
-    text-shadow: 0 0 10px rgba(255, 43, 214, 0.8);
+    font-size: 16px;
+    letter-spacing: 4px;
+    color: var(--text);
 }
 
 .help-columns {
@@ -904,30 +912,45 @@ Button.btn .neon-icon {
 .help-column {
     flex-grow: 1;
     flex-basis: 0;
-    margin-right: 28px;
+    margin-right: 32px;
 }
 
 .help-row {
     flex-direction: row;
+    align-items: center;
     margin: 4px 0;
 }
 
 .help-key {
     width: 120px;
-    font-size: 14px;
-    color: var(--cyan);
+    font-size: 13px;
+    color: var(--accent);
 }
 
 .help-text {
     flex-grow: 1;
     flex-shrink: 1;
     font-size: 14px;
-    color: var(--text);
+    color: var(--text-2);
 }
 
 .help-section {
-    font-size: 12px;
-    letter-spacing: 2px;
+    font-size: 11px;
+    letter-spacing: 3px;
     color: var(--dim);
-    margin: 8px 0 4px 0;
+    margin: 12px 0 4px 0;
+}
+
+/* The world model head can hold three pills (SURPRISE, CAUTIOUS, calibration): let them wrap under the title. */
+.wm-card .card-head {
+    flex-wrap: wrap;
+}
+
+.wm-card .card-title {
+    margin-right: 8px;
+}
+
+.wm-alarm, .wm-caution, .wm-cal {
+    letter-spacing: 1px;
+    margin-top: 4px;
 }

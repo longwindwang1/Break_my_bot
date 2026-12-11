@@ -13,11 +13,11 @@ namespace BMB
         public const int Capacity = 250;  // 5 s at 50 Hz
         const float XMin = -2f, XMax = 10f;
 
-        static readonly Color Cyan = new Color(0f, 0.9f, 1f, 0.95f);
-        static readonly Color Area = new Color(1f, 0.17f, 0.84f, 0.22f);
-        static readonly Color AreaEdge = new Color(1f, 0.17f, 0.84f, 0.7f);
-        static readonly Color Alarm = new Color(1f, 0.17f, 0.84f, 0.95f);
-        static readonly Color Grid = new Color(0.43f, 0.55f, 0.63f, 0.35f);
+        static readonly Color Cyan = new Color(0.357f, 0.839f, 1f, 0.95f);
+        static readonly Color Area = new Color(0.655f, 0.545f, 0.98f, 0.20f);
+        static readonly Color AreaEdge = new Color(0.655f, 0.545f, 0.98f, 0.75f);
+        static readonly Color Alarm = new Color(0.973f, 0.443f, 0.443f, 0.95f);
+        static readonly Color Grid = new Color(1f, 1f, 1f, 0.12f);
 
         readonly float[] x = new float[Capacity], cusum = new float[Capacity];
         readonly bool[] alarm = new bool[Capacity];

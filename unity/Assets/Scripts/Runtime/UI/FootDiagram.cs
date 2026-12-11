@@ -16,7 +16,7 @@ namespace BMB
 
         readonly float[] mu = { 1f, 1f, 1f, 1f };
         readonly Label[] labels = new Label[4];
-        Color line = new Color(0f, 0.9f, 1f, 0.8f);
+        Color line = new Color(0.64f, 0.69f, 0.75f, 0.85f);
 
         public FootDiagram()
         {
