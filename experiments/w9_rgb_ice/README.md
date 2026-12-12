@@ -255,3 +255,25 @@ with a 95 % bootstrap CI.
 
 If round 2 fails rule 1 or 2, round 1 stays deployed and the report says so. The closed loop (rule 3 of round 1,
 §14.7) runs with whichever model is deployed, on `hex` / `planks`.
+
+## Round 2 data (generated 2026-12-12, handoff §14.8)
+Unity generator commit `4bcd9b1` (`BMB/RGB/Round 2/...`); one zip, `logs/rgb_data/rgb_round2.zip` (2.9 GB, not in git).
+
+| split | frames | walking episodes (counted / started) | families |
+|---|---:|---|---|
+| `r2_train` | 36 811 | 50 per family (200 / 302) | checker, noise, tiles, speckle |
+| `r2_val` | 5 554 | 10 per family (40 / 74) | same |
+| `r2_test_dim` | 5 037 | 15 per family (60 / 83), light = dim tail | same |
+| `r2_test_appearance2` | 11 198 | 60 per family (120 / 186) | hex, planks |
+| `r2_check` | 397 | 1 per family (4 / 6) | same as train |
+
+- Frames include the part of an episode before a fall: a fall or leaving the arena does not count towards the quota (the
+  episode is redone with a new level), so the frame counts are above the table's `posed + 75 x episodes`.
+- Every episode has its own level and appearance, one walker; the policy alternates v1 / v2 within a family.
+- New per-frame fields: `light` {elevation_deg, azimuth_deg, intensity, kelvin, ambient}, `ice_contrast`; manifests add
+  `round`, `light_mode`, `episodes_by_family`, `walks_started`, `walks_ended_early`.
+- Assumptions to know when reading the data:
+  - ice-tinted ground tiles (20 %) are a same-texture patch with a colour from the ice range, labelled ground;
+  - the ΔE >= 12 rule uses the texture mean of the ground (plain and tinted), so the per-frame `ice_contrast` is the
+    real check (mean over frames with ice: about 15 in `r2_check`, some frames near 0 where little ice is in view).
+- `r2_test_appearance2` images were not opened on the Unity side.
