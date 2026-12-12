@@ -38,7 +38,7 @@ Working rules that apply to you:
 | W4–5 world model | Trained and exported: `export/models/go2_wm.onnx`, spec in the yaml `world_model`, Unity reference traces `go2_wm*.json`. See §11. Unity side done (2026-11-08): runner, surprisal + CUSUM in C#, ghost, Unity recalibration (`experiments/unity_wm/`) |
 | Terrain-risk ("vision") model, phases 1–2 | Trained and exported: `export/models/go2_terrain_risk.onnx` (height + visible-ice input), spec in the yaml `terrain_risk`, reference windows `go2_terrain_risk.json`. See §12. Needs a ray-cast grid with an ice flag, the ONNX, a HUD heat map, the slowdown trigger (v2: total risk; v1: ice excess) and ice colliders (visible / hidden, §12.5) |
 | W6–8 game | Unity (branch `unity-game`, merged into `main` 2026-12-09): Playground scene, disturbance tools, HUD, ghost, Isaac eval scenarios in Unity (`experiments/unity_eval/`), Claude pilot (`experiments/claude_pilot/`). Open: experiment 1, alarm → cautious gait |
-| RGB visible-ice model (W9) | Linux side done (`models/rgb_ice/`, export + parity tests, yaml `rgb_ice`); no trained model yet. Unity: visible / hidden ice kinds, ice visuals, RGB camera, ray-cast labels and the dataset generator (§14.1–14.5), then the runtime and closed loop (§14.6–14.7, after §12) |
+| RGB visible-ice model (W9) | Round 1 trained on the §14.1–14.5 data (2026-12-12): `export/models/go2_rgb_ice.onnx`, yaml `rgb_ice.threshold`, results in `experiments/w9_rgb_ice/`. Next: round-2 data (§14.8), then the runtime and closed loop (§14.6–14.7, after §12) |
 | W9–10 results | Later |
 
 ## 3. Your task: W3 Unity smoke test
@@ -577,3 +577,66 @@ Everything is procedural (no external assets) and drawn from the frame's seed.
   - 1000 steps, one command per episode, pairing as in §13.2.
   - Output as §13.2's `per_env.csv`, with `mode` = arm, `terrain` = `unity_ice`, and the
     `falls_ice_none / visible / hidden` columns: the ice kind under any foot in the second before the fall.
+
+### 14.8 Round 2 data (written 2026-12-12, after round 1)
+**Why.** Round 1 is described in `experiments/w9_rgb_ice/README.md`, Results.
+- It passes the offline primary rule.
+- On held-out appearances it fires on 12 % of ground points, so it slows 34 % of the time where the privileged flag
+  slows 19 %.
+- The sample sheets (`experiments/w9_rgb_ice/samples_*.png`) show four failure modes:
+  - dark, shadowed ground read as ice;
+  - pale sand or whitish ground strips read as ice;
+  - some "visible" ice nearly invisible under strong light;
+  - narrow walking coverage. Train had 32 walking episodes in 2 families (tiles, speckle), and val's walking frames
+    were all `tiles`.
+
+**Generator changes.** They apply to every round-2 split. Round 1's `test` and `test_appearance` stay as they are and
+are not regenerated.
+1. **Light** (`AppearanceRandomizer`):
+   - elevation 5–80°, with 30 % of levels at 5–20° (long shadows);
+   - intensity 0.25–1.5, with 30 % of levels ≤ 0.5;
+   - colour temperature 2700–9000 K;
+   - ambient 0.05–0.6.
+
+   Write the frame's light into `frames.jsonl` as
+   `"light": {"elevation_deg", "azimuth_deg", "intensity", "kelvin", "ambient"}`.
+2. **Hard negatives.** These are labelled ground. Use Poisson(3) per tile instead of 1.5:
+   - **pale matte patches** in the colours of ice without its gloss: sand, white, light grey, pale blue (luminance
+     0.6–0.95, smoothness ≤ 0.3);
+   - **dark glossy patches** that look wet: luminance 0.05–0.3, smoothness ≥ 0.8;
+   - the round-1 distractors (blue or white paint, glossy dry ground), kept;
+   - in 20 % of tiles, a ground tint drawn from the ice colour range (light blue to white to grey).
+3. **Visible ice must be visible.**
+   - The ice colour after alpha blending must differ from the ground tint under it by ΔE (CIELAB) ≥ 12. Redraw the
+     patch's material until it does.
+   - Write per frame `"ice_contrast"`: the mean |ΔRGB| (0–255, mean over channels) between ice-labelled pixels and
+     ground-labelled pixels within 3 px of them; −1 if the frame has no ice pixels.
+4. **Walking coverage.**
+   - Every training family gets the same number of episodes, one family per episode (a new level and appearance for
+     each episode), and the policy alternates v1 / v2.
+   - A fall ends an episode. Keep going until each family has its count.
+5. **Families.**
+   - Training families are unchanged: checker, noise, speckle, tiles.
+   - Round 1's held-out families (cells, stripes, and its "+light" range) stay out of round-2 training.
+   - **Two new held-out families**, used only by `r2_test_appearance2`: `hex` (hexagonal pavers with grout lines) and
+     `planks` (board-like stripes with grain noise). Both are procedural, like the others.
+   - Nobody looks at `r2_test_appearance2` images before the Linux evaluation has run. Linux will only run
+     `check_data` (numbers) on it first.
+
+**Splits.** Write each to `logs/rgb_data/r2_<split>/`, in the same format as round 1 plus `light` and `ice_contrast`.
+
+| split | seed | posed frames | walking episodes (15 s, 75 frames) | hidden ice | appearance | light |
+|---|---:|---:|---:|---:|---|---|
+| `r2_train` | 21 | 20 000 | 200 (50 per family) | 0 | training families | round-2 range |
+| `r2_val` | 22 | 2 000 | 40 (10 per family) | 0 | training families | round-2 range |
+| `r2_test_dim` | 23 | 0 | 60 (15 per family) | 0.5 | training families | only the dim tail: elevation 5–20° or intensity ≤ 0.5 |
+| `r2_test_appearance2` | 24 | 1 000 | 120 (60 per family) | 0.5 | `hex`, `planks` | round-2 range |
+| `r2_check` | 25 | 60 | 4 (one per family) | 0.5 | training families | round-2 range |
+
+- That is about 55 000 frames, roughly 2.5 GB zipped.
+- Zip all five together. `r2_check` is a quick look at the new fields; there is no need to wait for Linux before the
+  full run, since round 1 already confirmed the conventions.
+- Push the §14 generator code (round 1's commit 65eaaa4) and these changes to `unity-game`. The manifests record the
+  commit.
+- §14.7's closed loop (`BMB/Eval/RGB ice`) then uses the round-2 held-out families (`hex`, `planks`), whichever model
+  wins round 2.

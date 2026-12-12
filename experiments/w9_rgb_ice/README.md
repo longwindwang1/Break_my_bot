@@ -10,7 +10,10 @@
   for `colour`: +0.294 [+0.214, +0.380].
 - **Weak point:** on held-out appearances the model over-fires on ground. It slows 34 % of the time where the
   privileged flag slows 19 %, though it keeps 97 % of the privileged slowdowns.
-- **Open:** the closed loop (rule 3) needs Unity §12 (the terrain-risk runner) and §14.6–14.7.
+- **Open:**
+  - round 2: the data is specified in `docs/unity_handoff.md` §14.8, and the decision rule is fixed
+    [below](#round-2-plan-and-decision-rule-fixed-2026-12-12-before-its-data);
+  - the closed loop (rule 3) needs Unity §12 (the terrain-risk runner) and §14.6–14.7.
 - **Design and sources:** `docs/rgb_model_design.md`. **Spec:** yaml `rgb_ice`.
 
 ## Question
@@ -210,3 +213,45 @@ walking frames were all `tiles`, so model selection never saw that weakness.
 - **Improvements, untested.** Neither has been tried yet:
   1. more appearance families and walking frames in train and val (val walks were one family);
   2. requiring two observations before a memory cell counts as ice.
+
+## Round 2 (plan and decision rule fixed 2026-12-12, before its data)
+**Why.** See round 1's results and the sample sheets: `samples_train.png`, and `samples_test_appearance.png` (round 1's
+held-out split, now inspected).
+- The false positives come from dark, shadowed ground and from pale sand or whitish ground.
+- Some visible ice is barely visible under strong light.
+- Training walking frames covered 2 families, and val's walking frames 1 family.
+
+**Data:** `docs/unity_handoff.md` §14.8.
+- Wider and dimmer light; pale-matte and dark-glossy hard negatives; a contrast floor for visible ice; walking
+  episodes balanced over all training families.
+- New splits `r2_train`, `r2_val`, `r2_test_dim` (training families, dim tail) and `r2_test_appearance2` (new held-out
+  families `hex`, `planks`, uninspected).
+- Per-frame `light` and `ice_contrast` fields.
+
+**Why a new held-out split.** Round 1's `test_appearance` was inspected to design round 2, so it is no longer a clean
+test. It stays as a secondary comparison.
+
+**Training (Linux).**
+- Two candidates on `r2_train`: **A**, round 1's augmentation; **B**, a stronger photometric augmentation (gamma,
+  brightness down to 0.4 ×, colour casts, random shadow polygons).
+- One of them is chosen on `r2_val` only: corridor memory F1 at its own val threshold.
+- The chosen model gets its threshold from `r2_val`, as in round 1.
+
+**Decision rule.** Round 2 replaces round 1's ONNX and `rgb_ice.threshold` only if all of these hold on
+`r2_test_appearance2`. The comparison is round 2 at its threshold vs round 1 at 0.45, paired over walking episodes
+with a 95 % bootstrap CI.
+1. **False slowdowns** fall: the per-frame rate of the deployed slowdown rule slowing where `privileged` does not.
+   Round 2 − round 1: the CI upper bound must be < 0.
+2. **Privileged slowdowns kept** do not drop. Round 2 − round 1: the CI lower bound must be > −0.03 (non-inferiority,
+   3 points).
+3. **Rule 1 still holds:** corridor memory BEV F1, round 2 − colour (the box refit on `r2_train`), CI lower bound > 0.
+
+**Reported, not decisive:**
+- the same metrics on `r2_test_dim`, round 1's `test`, and `test_appearance` (secondary, inspected);
+- pixel IoU per family;
+- results binned by `ice_contrast` and by light;
+- memory with a second-observation rule (a cell counts as ice only after two observations above threshold), as an
+  offline ablation.
+
+If round 2 fails rule 1 or 2, round 1 stays deployed and the report says so. The closed loop (rule 3 of round 1,
+§14.7) runs with whichever model is deployed, on `hex` / `planks`.
