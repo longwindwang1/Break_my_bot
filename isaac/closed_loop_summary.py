@@ -69,13 +69,34 @@ def load_runs(root: Path) -> list[dict]:
         cols["policy"] = np.array([r["policy"] for r in rows])
         cols["event"] = np.array([r["event"] for r in rows])
         r0 = rows[0]
-        order = np.argsort(cols["env"])
+        if len(np.unique(cols["env"])) == len(cols["env"]):
+            order = np.argsort(cols["env"])  # Isaac: one run holds every event, env index is unique
+        else:
+            order = np.lexsort((cols["env"], cols["policy"]))  # Unity: env restarts per policy
         cols = {k: v[order] for k, v in cols.items()}
         runs.append({"run_id": r0["run_id"], "engine": r0["engine"], "terrain": r0["terrain"], "seed": int(r0["seed"]),
                      "label": arm_label(r0), "steps": int(a.get("steps", 1000)),
                      "event_step": int(a.get("event_step", 250)) if r0["terrain"] == "events_test" or r0["event"] else 0,
                      "cols": cols})
-    return runs
+    return merge_per_event_runs(runs)
+
+
+def merge_per_event_runs(runs: list[dict]) -> list[dict]:
+    """Unity writes one run per (arm, event, seed). Concatenate the events of an (arm, seed) in event order so that
+    each arm/seed is one run holding every event, as in Isaac's events_test. Isaac runs pass through unchanged."""
+    groups = defaultdict(list)
+    for r in runs:
+        groups[(r["label"], r["seed"], r["terrain"])].append(r)
+    out = []
+    for g in groups.values():
+        if len(g) == 1:
+            out.append(g[0])
+            continue
+        g = sorted(g, key=lambda r: str(r["cols"]["event"][0]))
+        merged = dict(g[0])
+        merged["cols"] = {k: np.concatenate([r["cols"][k] for r in g]) for k in g[0]["cols"]}
+        out.append(merged)
+    return out
 
 
 def boot_ci(per_env: np.ndarray, B: int = 4000, seed: int = 0) -> tuple[float, float, float, float]:
