@@ -17,8 +17,8 @@ TagManager:
   - Terrain
   - Robot
   - ScanOnly
-  - 
-  - 
+  - IceVisual
+  - DebugOverlay
   - 
   - 
   - 

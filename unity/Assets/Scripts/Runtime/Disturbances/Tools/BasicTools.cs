@@ -135,6 +135,7 @@ namespace BMB
         public float Mu { get; set; } = 0.1f;
         public float Radius { get; set; } = 1f;
         public bool Erase { get; set; }
+        public bool Hidden { get; set; }
 
         BrushCursor cursor;
         bool stroking, erasing;
@@ -173,6 +174,7 @@ namespace BMB
             new InfoControl { Text = () => $"Surface: {Describe(ClampedMu(m))}" },
             new SliderControl { Label = "Brush", Unit = "m", Format = "0.0", Step = 0.1f, Get = () => Radius, Set = v => Radius = v, Range = () => new Vector2(0.2f, 5f) },
             new ToggleControl { Label = "Eraser", Get = () => Erase, Set = v => Erase = v },
+            new ToggleControl { Label = "Hidden", Get = () => Hidden, Set = v => Hidden = v, Tooltip = "Ice below μ 0.5 is drawn unless hidden; the physics is the same" },
             new ButtonControl
             {
                 Label = "Whole ground", Row = "global", Tooltip = "Set every unpainted spot to this μ",
@@ -236,7 +238,7 @@ namespace BMB
                 if (erasing)
                     m.EraseFriction(hit.point, Radius, record: false);
                 else
-                    m.PaintFriction(hit.point, Radius, ClampedMu(m), record: false);
+                    m.PaintFriction(hit.point, Radius, ClampedMu(m), record: false, hidden: Hidden);
             }
             if (stroking && mouse.leftButton.wasReleasedThisFrame)
             {

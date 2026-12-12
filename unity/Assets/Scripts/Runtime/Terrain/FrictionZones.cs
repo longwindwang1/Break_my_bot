@@ -18,12 +18,25 @@ namespace BMB
         [Tooltip("Transparent, vertex-coloured material for the overlay (none = no overlay)")]
         [SerializeField] Material overlayMaterial;
 
+        /// <summary>Ground kind of a cell (docs/unity_handoff.md §14.1). The physics is the same for every kind.</summary>
+        public const byte KindNone = 0, KindVisibleIce = 1, KindHiddenIce = 2;
+
+        /// <summary>Layer of the drawn visible ice (the RGB camera sees it) and of the μ debug overlay (it never does).</summary>
+        public const string IceVisualLayer = "IceVisual", DebugOverlayLayer = "DebugOverlay";
+
+        /// <summary>Painted μ below this is ice (the same threshold as <see cref="PilotToolbox.IceMu"/>).</summary>
+        public const float IceMu = PilotToolbox.IceMu;
+
         float[] grid;  // NaN = not painted
+        byte[] kinds;  // parallel to grid: KindNone / KindVisibleIce / KindHiddenIce
         int nx, nz;
         float globalMu = 1f;
         bool overlayDirty;
         Mesh overlayMesh;
         GameObject overlay;
+        Mesh iceMesh;
+        GameObject iceVisual;
+        Material iceMaterial;
 
         public float GlobalMu
         {
@@ -49,9 +62,42 @@ namespace BMB
             nx = Mathf.CeilToInt(size.x / cellSize);
             nz = Mathf.CeilToInt(size.y / cellSize);
             grid = new float[nx * nz];
+            kinds = new byte[nx * nz];
             for (var i = 0; i < grid.Length; i++)
                 grid[i] = float.NaN;
             PaintedCells = 0;
+        }
+
+        /// <summary>
+        /// Material of the drawn visible ice. Null = a plain light-blue material is made on demand. The appearance
+        /// randomizer replaces it per frame (§14.2).
+        /// </summary>
+        public Material IceMaterial
+        {
+            get => iceMaterial;
+            set
+            {
+                iceMaterial = value;
+                if (iceVisual != null && value != null)
+                    iceVisual.GetComponent<MeshRenderer>().sharedMaterial = value;
+            }
+        }
+
+        /// <summary>Ground kind at a world point: 0 none, 1 visible ice, 2 hidden ice.</summary>
+        public byte KindAt(Vector3 world)
+        {
+            if (!Cell(world, out var ix, out var iz))
+                return KindNone;
+            return kinds[iz * nx + ix];
+        }
+
+        /// <summary>The μ debug overlay is on its own layer. Shows or hides it for a camera (the player's, not the RGB one).</summary>
+        public static void SetOverlayVisible(Camera cam, bool visible)
+        {
+            var layer = LayerMask.NameToLayer(DebugOverlayLayer);
+            if (cam == null || layer < 0)
+                return;
+            cam.cullingMask = visible ? cam.cullingMask | (1 << layer) : cam.cullingMask & ~(1 << layer);
         }
 
         bool Cell(Vector3 world, out int ix, out int iz)
@@ -165,11 +211,14 @@ namespace BMB
             Vector3 Offset(int c) => new Vector3((c % side - n) * step, 0f, (c / side - n) * step);
         }
 
-        /// <summary>Paints μ on every cell whose centre lies within the disc; returns the number of cells.</summary>
-        public int Paint(Vector3 centre, float radius, float mu) => Stamp(centre, radius, mu);
+        /// <summary>
+        /// Paints μ on every cell whose centre lies within the disc; returns the number of cells. A μ below
+        /// <see cref="IceMu"/> makes the cells ice: visible (drawn) or, with <paramref name="hidden"/>, hidden (not drawn).
+        /// </summary>
+        public int Paint(Vector3 centre, float radius, float mu, bool hidden = false) => Stamp(centre, radius, mu, hidden);
 
         /// <summary>Removes painted cells within the disc; returns the number of cells.</summary>
-        public int Erase(Vector3 centre, float radius) => Stamp(centre, radius, float.NaN);
+        public int Erase(Vector3 centre, float radius) => Stamp(centre, radius, float.NaN, false);
 
         public void ClearAll()
         {
@@ -178,8 +227,9 @@ namespace BMB
             overlayDirty = true;
         }
 
-        int Stamp(Vector3 centre, float radius, float value)
+        int Stamp(Vector3 centre, float radius, float value, bool hidden)
         {
+            var kind = float.IsNaN(value) || value >= IceMu ? KindNone : hidden ? KindHiddenIce : KindVisibleIce;
             EnsureGrid();
             Cell(centre - new Vector3(radius, 0f, radius), out var x0, out var z0);
             Cell(centre + new Vector3(radius, 0f, radius), out var x1, out var z1);
@@ -193,6 +243,7 @@ namespace BMB
                     var i = iz * nx + ix;
                     var wasPainted = !float.IsNaN(grid[i]);
                     grid[i] = value;
+                    kinds[i] = kind;
                     PaintedCells += (float.IsNaN(value) ? 0 : 1) - (wasPainted ? 1 : 0);
                     count++;
                 }
@@ -220,24 +271,39 @@ namespace BMB
         public void RebuildOverlay()
         {
             overlayDirty = false;
-            if (overlayMaterial == null)
-                return;
-            if (overlay == null)
+            EnsureGrid();
+            var overlayLayer = Mathf.Max(0, LayerMask.NameToLayer(DebugOverlayLayer));
+            var iceLayer = Mathf.Max(0, LayerMask.NameToLayer(IceVisualLayer));
+            if (overlayMaterial != null && overlay == null)
             {
-                overlay = new GameObject("FrictionOverlay", typeof(MeshFilter), typeof(MeshRenderer)) { hideFlags = HideFlags.DontSave };
+                overlay = new GameObject("FrictionOverlay", typeof(MeshFilter), typeof(MeshRenderer)) { hideFlags = HideFlags.DontSave, layer = overlayLayer };
                 overlay.transform.SetParent(transform, false);
                 overlay.GetComponent<MeshRenderer>().sharedMaterial = overlayMaterial;
                 overlay.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
                 overlayMesh = new Mesh { name = "FrictionOverlay", hideFlags = HideFlags.DontSave, indexFormat = IndexFormat.UInt32 };
                 overlay.GetComponent<MeshFilter>().sharedMesh = overlayMesh;
             }
+            if (iceVisual == null)
+            {
+                iceVisual = new GameObject("VisibleIce", typeof(MeshFilter), typeof(MeshRenderer)) { hideFlags = HideFlags.DontSave, layer = iceLayer };
+                iceVisual.transform.SetParent(transform, false);
+                var mr = iceVisual.GetComponent<MeshRenderer>();
+                mr.sharedMaterial = iceMaterial != null ? iceMaterial : DefaultIceMaterial();
+                mr.shadowCastingMode = ShadowCastingMode.Off;
+                iceMesh = new Mesh { name = "VisibleIce", hideFlags = HideFlags.DontSave, indexFormat = IndexFormat.UInt32 };
+                iceVisual.GetComponent<MeshFilter>().sharedMesh = iceMesh;
+            }
 
             var physics = gameObject.scene.GetPhysicsScene();
             var terrain = LayerMask.GetMask(SimSettings.TerrainLayer);
-            var vertices = new List<Vector3>();
-            var colours = new List<Color>();
-            var triangles = new List<int>();
+            var oV = new List<Vector3>();
+            var oC = new List<Color>();
+            var oT = new List<int>();
+            var iV = new List<Vector3>();
+            var iUv = new List<Vector2>();
+            var iT = new List<int>();
             var h = cellSize / 2f;
+            var corners = new[] { (-h, -h), (-h, h), (h, h), (h, -h) };
             for (var iz = 0; iz < nz; iz++)
                 for (var ix = 0; ix < nx; ix++)
                 {
@@ -246,19 +312,55 @@ namespace BMB
                         continue;
                     var c = CellCentre(ix, iz);
                     var y = physics.Raycast(c + Vector3.up * 50f, Vector3.down, out var hit, 100f, terrain, QueryTriggerInteraction.Ignore) ? hit.point.y : 0f;
-                    var b = vertices.Count;
-                    foreach (var (dx, dz) in new[] { (-h, -h), (-h, h), (h, h), (h, -h) })
-                        vertices.Add(new Vector3(c.x + dx, y + 0.004f, c.z + dz) - transform.position);
-                    var colour = MuColour(mu);
-                    for (var k = 0; k < 4; k++)
-                        colours.Add(colour);
-                    triangles.AddRange(new[] { b, b + 1, b + 2, b, b + 2, b + 3 });
+                    if (overlayMaterial != null)
+                    {
+                        var b = oV.Count;
+                        foreach (var (dx, dz) in corners)
+                            oV.Add(new Vector3(c.x + dx, y + 0.004f, c.z + dz) - transform.position);
+                        var colour = MuColour(mu);
+                        for (var k = 0; k < 4; k++)
+                            oC.Add(colour);
+                        oT.AddRange(new[] { b, b + 1, b + 2, b, b + 2, b + 3 });
+                    }
+                    if (kinds[iz * nx + ix] == KindVisibleIce)
+                    {
+                        var b = iV.Count;
+                        foreach (var (dx, dz) in corners)
+                        {
+                            iV.Add(new Vector3(c.x + dx, y + 0.005f, c.z + dz) - transform.position);
+                            iUv.Add(new Vector2(c.x + dx, c.z + dz) * 0.5f);  // world-anchored, so a texture does not slide when cells are added
+                        }
+                        iT.AddRange(new[] { b, b + 1, b + 2, b, b + 2, b + 3 });
+                    }
                 }
-            overlayMesh.Clear();
-            overlayMesh.SetVertices(vertices);
-            overlayMesh.SetColors(colours);
-            overlayMesh.SetTriangles(triangles, 0);
-            overlayMesh.RecalculateBounds();
+
+            if (overlayMesh != null)
+            {
+                overlayMesh.Clear();
+                overlayMesh.SetVertices(oV);
+                overlayMesh.SetColors(oC);
+                overlayMesh.SetTriangles(oT, 0);
+                overlayMesh.RecalculateBounds();
+            }
+            iceMesh.Clear();
+            iceMesh.SetVertices(iV);
+            iceMesh.SetUVs(0, iUv);
+            iceMesh.SetTriangles(iT, 0);
+            iceMesh.RecalculateNormals();
+            var tangents = new Vector4[iV.Count];
+            for (var i = 0; i < tangents.Length; i++)
+                tangents[i] = new Vector4(1f, 0f, 0f, -1f);
+            iceMesh.SetTangents(tangents);
+            iceMesh.RecalculateBounds();
+        }
+
+        static Material DefaultIceMaterial()
+        {
+            var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            var m = new Material(shader) { name = "VisibleIceDefault", hideFlags = HideFlags.DontSave };
+            m.SetColor("_BaseColor", new Color(0.72f, 0.88f, 0.97f, 1f));
+            m.SetFloat("_Smoothness", 0.9f);
+            return m;
         }
 
         void OnDestroy()
@@ -267,6 +369,10 @@ namespace BMB
                 DestroyImmediate(overlayMesh);
             if (overlay != null)
                 DestroyImmediate(overlay);
+            if (iceMesh != null)
+                DestroyImmediate(iceMesh);
+            if (iceVisual != null)
+                DestroyImmediate(iceVisual);
         }
     }
 

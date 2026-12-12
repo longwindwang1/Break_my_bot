@@ -317,12 +317,12 @@ namespace BMB
         // --- disturbances: ground friction ---------------------------------------------------------------------
 
         /// <summary>Paints ground μ (clamped) in a disc; <paramref name="record"/> = false while a stroke is in progress.</summary>
-        public float PaintFriction(Vector3 centre, float radius, float mu, bool record = true)
+        public float PaintFriction(Vector3 centre, float radius, float mu, bool record = true, bool hidden = false)
         {
             var v = Limit(Quantity.Friction, mu, out var outside);
-            var cells = RequireZones().Paint(centre, radius, v);
+            var cells = RequireZones().Paint(centre, radius, v, hidden);
             if (record)
-                Record("friction", $"zone μ {v:F2}, r {radius:F1} m at {FormatGround(centre)} ({cells} cells)", outside);
+                Record("friction", $"zone μ {v:F2}, r {radius:F1} m at {FormatGround(centre)} ({cells} cells){(hidden && v < FrictionZones.IceMu ? ", hidden" : "")}", outside);
             return v;
         }
 
