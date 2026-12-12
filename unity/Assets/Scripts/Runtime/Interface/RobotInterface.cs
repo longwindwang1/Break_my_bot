@@ -30,6 +30,10 @@ namespace BMB
         public Dictionary<string, PolicySpec> Policies { get; set; }
         /// <summary>Learned dynamics monitor (W4–5); see <see cref="WorldModelSpec"/>.</summary>
         public WorldModelSpec WorldModel { get; set; }
+        /// <summary>Terrain-risk model (W6): only the egocentric window is read here (the RGB data generator uses it).</summary>
+        public TerrainRiskSpec TerrainRisk { get; set; }
+        /// <summary>Front-camera visible-ice model (W9); see <see cref="RgbIceSpec"/>.</summary>
+        public RgbIceSpec RgbIce { get; set; }
 
         public int NumJoints => JointNames.Count;
 

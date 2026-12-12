@@ -217,6 +217,47 @@ namespace BMB
         /// </summary>
         public int Paint(Vector3 centre, float radius, float mu, bool hidden = false) => Stamp(centre, radius, mu, hidden);
 
+        /// <summary>
+        /// Paints a rotated rectangle (sides in m, yaw in radians about +y, centre in world x/z), clipped to
+        /// <paramref name="clip"/> (world x, z min / max; ignored if size 0) and leaving out cells within
+        /// <paramref name="keepOut"/> of <paramref name="keepOutCentre"/>. Visible ice is never overwritten by hidden ice
+        /// ("visible wins where they overlap", isaac/ice.py). Returns the number of cells set.
+        /// </summary>
+        public int PaintRect(Vector3 centre, Vector2 sides, float yawRad, float mu, bool hidden,
+                             Rect clip = default, Vector3 keepOutCentre = default, float keepOut = 0f)
+        {
+            EnsureGrid();
+            var kind = mu >= IceMu ? KindNone : hidden ? KindHiddenIce : KindVisibleIce;
+            var ext = 0.5f * Mathf.Sqrt(sides.x * sides.x + sides.y * sides.y);
+            Cell(centre - new Vector3(ext, 0f, ext), out var x0, out var z0);
+            Cell(centre + new Vector3(ext, 0f, ext), out var x1, out var z1);
+            float c = Mathf.Cos(yawRad), sn = Mathf.Sin(yawRad);
+            var count = 0;
+            for (var iz = Mathf.Max(0, z0); iz <= Mathf.Min(nz - 1, z1); iz++)
+                for (var ix = Mathf.Max(0, x0); ix <= Mathf.Min(nx - 1, x1); ix++)
+                {
+                    var p = CellCentre(ix, iz);
+                    float dx = p.x - centre.x, dz = p.z - centre.z;
+                    float u = dx * c + dz * sn, v = -dx * sn + dz * c;  // rectangle axes
+                    if (Mathf.Abs(u) > sides.x * 0.5f || Mathf.Abs(v) > sides.y * 0.5f)
+                        continue;
+                    if (clip.width > 0f && (p.x < clip.xMin || p.x > clip.xMax || p.z < clip.yMin || p.z > clip.yMax))
+                        continue;
+                    if (keepOut > 0f && (p.x - keepOutCentre.x) * (p.x - keepOutCentre.x) + (p.z - keepOutCentre.z) * (p.z - keepOutCentre.z) < keepOut * keepOut)
+                        continue;
+                    var i = iz * nx + ix;
+                    if (hidden && kinds[i] == KindVisibleIce)
+                        continue;
+                    var wasPainted = !float.IsNaN(grid[i]);
+                    grid[i] = mu;
+                    kinds[i] = kind;
+                    PaintedCells += 1 - (wasPainted ? 1 : 0);
+                    count++;
+                }
+            overlayDirty |= count > 0;
+            return count;
+        }
+
         /// <summary>Removes painted cells within the disc; returns the number of cells.</summary>
         public int Erase(Vector3 centre, float radius) => Stamp(centre, radius, float.NaN, false);
 
