@@ -1,0 +1,1 @@
+{"steps": 1000, "event_step": 250, "robots_per_policy": 128, "arm": "oracle-latch", "event": "mu_0.1", "seed": 2, "engine": "unity", "solver": "PGS"}
