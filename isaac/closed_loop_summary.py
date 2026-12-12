@@ -2,7 +2,8 @@
 -> tables, paired bootstrap against the baselines, Holm-corrected pre-registered tests, figures. Pure numpy, no Isaac.
 
 Input: run directories <root>/runs/<run_id>/ with per_env.csv or per_env.csv.gz (one row per env) and args.json
-(steps, event_step).
+(steps, event_step). A run holds every event (Isaac) or one event (Unity: one run per arm, event and seed; the
+single-event runs of an arm and seed are concatenated, merge_event_runs).
 per_env.csv columns (the same for Isaac and Unity):
   run_id, engine (isaac | unity), terrain, seed, mode, response, hold_s, latency, policy (v1 | v2), env, event,
   alive_at_event (no episode end before the event), fell_after_event (the episode containing the event ended in a
@@ -69,33 +70,37 @@ def load_runs(root: Path) -> list[dict]:
         cols["policy"] = np.array([r["policy"] for r in rows])
         cols["event"] = np.array([r["event"] for r in rows])
         r0 = rows[0]
-        if len(np.unique(cols["env"])) == len(cols["env"]):
-            order = np.argsort(cols["env"])  # Isaac: one run holds every event, env index is unique
-        else:
-            order = np.lexsort((cols["env"], cols["policy"]))  # Unity: env restarts per policy
+        order = np.argsort(cols["env"])
         cols = {k: v[order] for k, v in cols.items()}
         runs.append({"run_id": r0["run_id"], "engine": r0["engine"], "terrain": r0["terrain"], "seed": int(r0["seed"]),
                      "label": arm_label(r0), "steps": int(a.get("steps", 1000)),
                      "event_step": int(a.get("event_step", 250)) if r0["terrain"] == "events_test" or r0["event"] else 0,
                      "cols": cols})
-    return merge_per_event_runs(runs)
+    return merge_event_runs(runs)
 
 
-def merge_per_event_runs(runs: list[dict]) -> list[dict]:
-    """Unity writes one run per (arm, event, seed). Concatenate the events of an (arm, seed) in event order so that
-    each arm/seed is one run holding every event, as in Isaac's events_test. Isaac runs pass through unchanged."""
+def merge_event_runs(runs: list[dict]) -> list[dict]:
+    """Isaac writes one run per (arm, seed) holding every event; Unity's BMB/Eval/Experiment 1 writes one run per
+    (arm, event, seed). Concatenate the single-event runs of an (arm, seed), ordered by event then robot, so that row i
+    is the same (event, robot) in every arm of a seed; event_tables checks that pairing."""
     groups = defaultdict(list)
     for r in runs:
-        groups[(r["label"], r["seed"], r["terrain"])].append(r)
+        groups[(r["terrain"], r["label"], r["seed"])].append(r)
     out = []
-    for g in groups.values():
-        if len(g) == 1:
-            out.append(g[0])
+    for (terrain, label, seed), rs in groups.items():
+        if len(rs) == 1:
+            out.append(rs[0])
             continue
-        g = sorted(g, key=lambda r: str(r["cols"]["event"][0]))
-        merged = dict(g[0])
-        merged["cols"] = {k: np.concatenate([r["cols"][k] for r in g]) for k in g[0]["cols"]}
-        out.append(merged)
+        events = [set(r["cols"]["event"].tolist()) for r in rs]
+        if any(len(e) != 1 for e in events) or len({e.pop() for e in events}) != len(rs):
+            raise ValueError(f"{terrain} {label} seed {seed}: several runs, but not one per event: "
+                             + ", ".join(r["run_id"] for r in rs))
+        if len({(r["steps"], r["event_step"]) for r in rs}) != 1:
+            raise ValueError(f"{terrain} {label} seed {seed}: runs disagree on steps / event_step")
+        rs = sorted(rs, key=lambda r: r["cols"]["event"][0])
+        cols = {k: np.concatenate([r["cols"][k] for r in rs]) for k in rs[0]["cols"]}
+        cols["env"] = np.arange(len(cols["env"]))
+        out.append({**rs[0], "run_id": "+".join(r["run_id"] for r in rs), "cols": cols})
     return out
 
 
@@ -137,6 +142,11 @@ def event_tables(runs: list[dict], horizon_s: tuple = (2.0, 5.0)) -> dict:
     N = len(first["env"])
     ev_step = next(iter(arms[labels[0]].values()))["event_step"]
     policy, event = first["policy"], first["event"]
+    for a in labels:  # pairing: row i must be the same (policy, event) robot in every arm and seed
+        for s, r in arms[a].items():
+            c = r["cols"]
+            if len(c["env"]) != N or not (np.array_equal(c["policy"], policy) and np.array_equal(c["event"], event)):
+                raise ValueError(f"arm {a} seed {s} ({r['run_id']}): its robots do not pair with arm {labels[0]}")
     # comparison set per seed: alive at the event in every arm that has this seed
     common = {s: np.all([arms[a][s]["cols"]["alive_at_event"] == 1 for a in labels if s in arms[a]], axis=0) for s in seeds}
 

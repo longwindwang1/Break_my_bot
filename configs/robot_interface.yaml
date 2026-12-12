@@ -289,7 +289,7 @@ rgb_ice:
     # A cell keeps P(visible_ice) from its closest observation; a new observation replaces it if its range is <= the
     # stored range or the stored one is older than max_age_s. Ice input = 1.0 where the stored P > threshold, else 0
     # (cells never observed: 0, as hidden ice). Reset with the episode.
-  threshold: null             # set after training: max BEV F1 at 0.75-1.2 m ahead on the val split
+  threshold: 0.45             # max memory BEV F1 at 0.75-1.2 m ahead on the val split (run 2026-12-12_00-12-09_w9_rgb)
   # Posed training frames (Unity data generator): base pose drawn per policy from these quantiles (inverse CDF,
   # linear between quantiles, independent per quantity), yaw uniform, camera = base pose x mount. Measured on Isaac
   # Lab walking (models/rgb_ice/pose_stats.py on w6_geo_train: frames >= 1 s from episode start and from a fall,

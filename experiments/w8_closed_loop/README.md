@@ -1,10 +1,18 @@
 # W8 experiment 1: closed loop — world-model alarm → response
 
-**Status (2026-12-10).** The Isaac side is done: the code, the tests, every run in `run_all.sh` (stages A, B, S, C) and
-the summary. Results and conclusions are [below](#results-isaac). Open: the Unity side, `docs/unity_handoff.md` §13. It
-is the main evidence for v2.
+**Status (2026-12-11): done in both engines.**
+- Isaac (2026-12-10): every run in `run_all.sh` (stages A, B, S, C); [results](#results-isaac).
+- Unity (2026-12-11): `BMB/Eval/Experiment 1 (closed loop)`, 60 runs, `docs/unity_handoff.md` §13;
+  [results](#results-unity).
 
-**In short.**
+**Verdict, both engines.**
+- The pre-registered usefulness criterion is not met in either engine.
+- The world model detects the physics change fast and almost always before the falls. Answering its alarm with the
+  cautious gait is no better than the same amount of slowing on a yoked alarm train, in any pre-registered test.
+- What helps is being slow *before* the change (`always`, or the proactive terrain-risk slowdown).
+- Switching to the cautious gait *after* a push or a friction drop can hurt v1 in Unity: −5.6 pp after a 1 m/s push.
+
+**In short, Isaac.**
 - The world model's alarm is fast, and few falls come before it. Detection is not the bottleneck.
 - The cautious gait is the bottleneck.
   - For v1 on sudden all-feet μ 0.05, the alarm-triggered gait raises survival by +9.6 pp (Holm p 0.002). That is as
@@ -209,7 +217,87 @@ two CIs miss the margin narrowly, at −3.5 and +3.1.
 4. **On ice terrain only proactive (vision) slowdown helps.** Surprisal is a detector of what has already happened. Its
    use is the HUD, the pilot's attention events and the game's feedback, not fall prevention on ice.
 5. **Unity is where v2 can gain** (cautious gait 73.4 % → 89.1 % at μ 0.1 there). §13 runs the same arms. If the alarm
-   is to enter the yaml as `world_model.alarm_response`, the Unity result should decide it.
+   is to enter the yaml as `world_model.alarm_response`, the Unity result should decide it. (It did, below: no.)
+
+## Results (Unity)
+**Setup** (`experiments/w8_closed_loop/unity/README.md`, §13):
+- `HeadlessWorld` with `UnityEval`'s randomization and the PGS solver, on flat and random-rough tiles (half flat).
+- 128 robots per policy and event, seeds 0–2, and the Unity surprisal calibration.
+- Events: none, μ 0.1, μ 0.05, a 1 m/s push. One run per (arm, event, seed): 5 arms × 4 events × 3 seeds = 60 runs.
+- Robot e gets the same per-robot draws in every arm of a seed.
+- Two editor interruptions were resumed with the same paired draws.
+- Summary: `unity/summary_unity_flat_rough.md`, `unity/summary.json`, figures.
+  - `closed_loop_summary.py` now concatenates Unity's per-event runs and checks the pairing. The Isaac summaries it
+    writes are byte-identical.
+
+### Pre-registered tests (Holm over the 8 rows)
+| policy | event | `surprisal-hold` vs | Δ survival | 95 % CI | p (Holm) |
+|---|---|---|---:|---|---:|
+| v1 | μ 0.1 | `none` | −3.1 | [−8.7, +2.7] | 1.0 |
+| v1 | μ 0.1 | `yoked-hold` | +1.0 | [−4.4, +6.5] | 1.0 |
+| v1 | μ 0.05 | `none` | +0.8 | [−5.2, +6.8] | 1.0 |
+| v1 | μ 0.05 | `yoked-hold` | −0.3 | [−6.0, +6.0] | 1.0 |
+| v2 | μ 0.1 | `none` | +1.0 | [−2.9, +4.9] | 1.0 |
+| v2 | μ 0.1 | `yoked-hold` | −0.7 | [−4.4, +3.0] | 1.0 |
+| v2 | μ 0.05 | `none` | **+7.2** | [+2.6, +11.7] | **0.016** |
+| v2 | μ 0.05 | `yoked-hold` | +0.9 | [−3.9, +5.5] | 1.0 |
+
+**Against the usefulness criterion.** Only v2 at μ 0.05 beats `none`. It fails criterion 2: `yoked-hold` gets +6.2 of
+the +7.2. Falls per 100 m after the event are unchanged (4.91 → 4.92). **Not useful.**
+
+The gain v2 gets at μ 0.05 is real, but it comes from slowing down after the friction drop at all. When this robot
+raised its alarm adds nothing.
+
+### Survival after the event (3 seeds, about 128 robots per cell)
+| policy, event | `none` | `always` | `oracle-latch` | `surprisal-hold` | `yoked-hold` |
+|---|---:|---:|---:|---:|---:|
+| v1, μ 0.1 | 58.5 % | **+24.3** | +9.6 | −3.1 | −4.2 |
+| v1, μ 0.05 | 35.0 % | **+30.1** | +6.1 | +0.8 | +1.0 |
+| v1, push 1.0 | 96.4 % | +1.0 | **−5.3** | **−5.6** | **−5.6** |
+| v2, μ 0.1 | 89.3 % | +2.5 | −0.1 | +1.0 | +1.7 |
+| v2, μ 0.05 | 77.6 % | +10.8 | +7.0 | +7.2 | +6.2 |
+| v2, push 1.0 | 99.0 % | −1.8 | +0.5 | +0.5 | +0.5 |
+| clean walking (event `none`), v1 / v2 | 100 / 99.7 % | −0.3 / −1.0 | 0 / 0 | 0 / 0 | 0 / 0 |
+
+- **Detection is not the bottleneck in Unity either** (shadow monitor in `none`, Unity calibration):
+
+  | | v1 | v2 |
+  |---|---|---|
+  | μ 0.05, detected within 2 s | 99.5 % | 98.4 % |
+  | μ 0.1, detected within 2 s | 90.8 % | 72.2 % |
+  | median delay (μ 0.05 / 0.1) | 22 / 37 steps | 17 / 40 steps |
+  | falls before the first alarm | 0 of 248 / 1 of 159 | 0 of 86 / 1 of 41 |
+
+  On clean walking the alarm costs nothing: cautious 0–0.1 % of the time.
+- **v1: slowing down after the event hurts at first.** The cautious gait is an instant command clamp, in both engines.
+  - In the first 2 s after a μ drop, more v1 robots fall with an immediate switch than with no reaction: at μ 0.05,
+    84.9 % survive 2 s with `oracle-latch` against 91.0 % with `none` (μ 0.1: 89.1 against 95.3 %).
+  - After a 1 m/s push, every arm that slows for 2 s loses about 5.5 pp (−5.6 [−8.2, −3.1] for `surprisal-hold`).
+    Being slow from the start does not (+1.0).
+  - So it is the abrupt deceleration during a recovery that costs. In Isaac the same push gave +2.0.
+  - Over the whole window the oracle still gains at μ 0.1 (+9.6), but `surprisal-hold`'s 2 s holds do not.
+- **Being slow beforehand helps a lot in Unity**: v1 +24 / +30 pp, v2 +10.8 at μ 0.05. It is a large effect.
+  Unity's friction is effectively more slippery at the same μ (`experiments/unity_eval`), so speed at the moment of
+  the drop matters more.
+- **The prior did not carry over.** It was 73.4 % → 89.1 % for v2 at μ 0.1 with the cautious gait in `unity_eval`, but
+  there μ 0.1 held for the whole episode, on a different terrain mix. Here the drop comes at 5 s on flat and rough
+  tiles, where v2 already survives 89.3 %.
+
+### Conclusions for the project (both engines)
+1. **Experiment 1's answer.** The surprisal trigger is a good detector and a poor trigger for the cautious gait.
+   - In the 8 pre-registered comparisons with the yoked control (4 per engine), the alarm-triggered gait never won
+     after Holm correction. The closest was Isaac v1 at μ 0.05: +5.2 [+0.8, +9.6], Holm p 0.12.
+   - The two significant gains over doing nothing (Isaac v1 μ 0.05, Unity v2 μ 0.05) are matched largely (Isaac v1:
+     +4.4 of +9.6) or wholly (Unity v2: +6.2 of +7.2) by slowing on a yoked train.
+2. **`world_model.alarm_response` stays out of the yaml.** Drop the history reset; it hurt v2 in Isaac.
+3. **The pilot's guard** (cautious 2 s after an alarm) needs a change.
+   - It is neutral to mildly helpful for v2.
+   - It costs v1 5.6 pp after a push in Unity.
+   - Either keep it for v2 only, or replace the instant clamp with a ramped deceleration. The ramp is untested.
+4. **Prevention has to be proactive.** That means the terrain-risk slowdown (Isaac: v2 −32 % falls per 100 m on ice
+   terrain) and its Unity runtime (§12), which the RGB model (§14) feeds.
+5. **The world model's role in the game is foresight and feedback**: the HUD surprise card, the ghost, the pilot's
+   veto and attention events, and experiment 2 (fall prediction). It is not the reflex.
 
 ## Files
 - `run_all.sh`: every run, stages A (none, always, oracle-latch), B (surprisal-hold, surprisal-latch, yoked-hold,
