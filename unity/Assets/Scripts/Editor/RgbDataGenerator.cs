@@ -38,7 +38,30 @@ namespace BMB.Editor
             public float EpisodeSeconds = RgbDataGenerator.EpisodeSeconds;
             public float HiddenFraction = 0.5f;
             public bool HeldOutAppearance;
+
+            // Round 2 (docs/unity_handoff.md §14.8)
+            public bool Round2;
+            public AppearanceRandomizer.LightMode Light2 = AppearanceRandomizer.LightMode.Round2;
+            public string[] Families2 = AppearanceRandomizer.TrainFamilies;
+            public int EpisodesPerFamily;
         }
+
+        static Options R2(string split, int seed, int posed, int perFamily, float hidden, string[] families = null,
+                          AppearanceRandomizer.LightMode light = AppearanceRandomizer.LightMode.Round2)
+        {
+            families ??= AppearanceRandomizer.TrainFamilies;
+            return new Options
+            {
+                Split = "r2_" + split, Seed = seed, Posed = posed, EpisodesPerFamily = perFamily, Episodes = perFamily * families.Length,
+                HiddenFraction = hidden, Round2 = true, Families2 = families, Light2 = light,
+            };
+        }
+
+        static Options R2Train => R2("train", 21, 20000, 50, 0f);
+        static Options R2Val => R2("val", 22, 2000, 10, 0f);
+        static Options R2TestDim => R2("test_dim", 23, 0, 15, 0.5f, light: AppearanceRandomizer.LightMode.Round2Dim);
+        static Options R2TestAppearance2 => R2("test_appearance2", 24, 1000, 60, 0.5f, AppearanceRandomizer.Round2HeldOutFamilies);
+        static Options R2Check => R2("check", 25, 60, 1, 0.5f);
 
         static readonly Options Train = new Options { Split = "train", Seed = 11, Posed = 20000, Episodes = 40, HiddenFraction = 0f };
         static readonly Options Val = new Options { Split = "val", Seed = 12, Posed = 2000, Episodes = 30, HiddenFraction = 0f };
@@ -66,6 +89,12 @@ namespace BMB.Editor
 
         [MenuItem("BMB/RGB/Generate dataset")]
         public static void GenerateAll() => Start(new[] { Train, Val, Test, TestAppearance });
+
+        [MenuItem("BMB/RGB/Round 2/Generate check set (60 frames + 4 episodes)")]
+        public static void GenerateCheck2() => Start(new[] { R2Check });
+
+        [MenuItem("BMB/RGB/Round 2/Generate dataset (val, train, test_dim, test_appearance2)")]
+        public static void GenerateAll2() => Start(new[] { R2Val, R2Train, R2TestDim, R2TestAppearance2 });
 
         // --- job driver ----------------------------------------------------------------------------------------------
 
@@ -228,6 +257,49 @@ namespace BMB.Editor
             throw new InvalidOperationException("robot has no root ArticulationBody");
         }
 
+        /// <summary>
+        /// Contrast of the visible ice in a frame (§14.8 item 3): the mean over the three channels of |mean ice colour − mean
+        /// ground colour|, 0-255, where the ground pixels are those labelled ground within 3 px of an ice pixel. -1 if the
+        /// frame has no ice pixel or no such ground pixel. <paramref name="rgb"/> is w x h x 3 and <paramref name="label"/>
+        /// w x h (0 ground, 1 visible ice, 2 other), both rows top first.
+        /// </summary>
+        public static float IceContrast(byte[] rgb, byte[] label, int w, int h)
+        {
+            const int Reach = 3;
+            var near = new bool[w * h];
+            double ir = 0, ig = 0, ib = 0;
+            var iceCount = 0;
+            for (var y = 0; y < h; y++)
+                for (var x = 0; x < w; x++)
+                {
+                    var i = y * w + x;
+                    if (label[i] != 1)
+                        continue;
+                    iceCount++;
+                    ir += rgb[i * 3];
+                    ig += rgb[i * 3 + 1];
+                    ib += rgb[i * 3 + 2];
+                    for (var dy = Math.Max(0, y - Reach); dy <= Math.Min(h - 1, y + Reach); dy++)
+                        for (var dx = Math.Max(0, x - Reach); dx <= Math.Min(w - 1, x + Reach); dx++)
+                            near[dy * w + dx] = true;
+                }
+            if (iceCount == 0)
+                return -1f;
+            double gr = 0, gg = 0, gb = 0;
+            var groundCount = 0;
+            for (var i = 0; i < w * h; i++)
+                if (near[i] && label[i] == 0)
+                {
+                    groundCount++;
+                    gr += rgb[i * 3];
+                    gg += rgb[i * 3 + 1];
+                    gb += rgb[i * 3 + 2];
+                }
+            if (groundCount == 0)
+                return -1f;
+            return (float)((Math.Abs(ir / iceCount - gr / groundCount) + Math.Abs(ig / iceCount - gg / groundCount) + Math.Abs(ib / iceCount - gb / groundCount)) / 3.0);
+        }
+
         // --- one split -----------------------------------------------------------------------------------------------
 
         sealed class SplitGenerator
@@ -296,7 +368,12 @@ namespace BMB.Editor
                                ",\"git\":\"" + GitHash() + "\",\"robot_interface_sha256\":\"" + sha + "\",\"width\":" + spec.Camera.Width +
                                ",\"height\":" + spec.Camera.Height + ",\"frames\":" + frameCount + ",\"hidden_fraction\":" + F(o.HiddenFraction) +
                                ",\"held_out_appearance\":" + (o.HeldOutAppearance ? "true" : "false") + ",\"episode_s\":" + F(o.EpisodeSeconds) +
-                               ",\"rate_hz\":" + F(spec.RateHz) + ",\"families\":[" + string.Join(",", families.OrderBy(x => x).Select(x => "\"" + x + "\"")) + "]}";
+                               ",\"rate_hz\":" + F(spec.RateHz) + ",\"families\":[" + string.Join(",", families.OrderBy(x => x).Select(x => "\"" + x + "\"")) + "]" +
+                               (o.Round2
+                                   ? ",\"round\":2,\"light_mode\":\"" + o.Light2 + "\",\"episodes_per_family\":" + o.EpisodesPerFamily +
+                                     ",\"episodes_by_family\":{" + string.Join(",", (episodesByFamily ?? new Dictionary<string, int>()).OrderBy(kv => kv.Key).Select(kv => "\"" + kv.Key + "\":" + kv.Value)) + "}" +
+                                     ",\"walks_started\":" + walksStarted + ",\"walks_ended_early\":" + walksEnded
+                                   : "") + "}";
                 File.WriteAllText(Path.Combine(dir, "manifest.json"), manifest);
             }
 
@@ -329,7 +406,9 @@ namespace BMB.Editor
                 zones = null;
             }
 
-            void NewLevel(int seed, int appearanceSeed)
+            AppearanceRandomizer.LightDraw light;
+
+            void NewLevel(int seed, int appearanceSeed, string family = null)
             {
                 DestroyLevel();
                 groundMaterial = new Material(W3Scenes.LevelMaterial()) { hideFlags = HideFlags.DontSave };
@@ -367,7 +446,14 @@ namespace BMB.Editor
                 }
                 Physics.SyncTransforms();
                 randomizer = new AppearanceRandomizer(sun, groundMaterial, zones, rig.Camera.Cam);
-                appearance = randomizer.Apply(appearanceSeed, o.HeldOutAppearance, areas);
+                if (o.Round2)
+                {
+                    var ap = randomizer.Apply2(appearanceSeed, family ?? o.Families2[0], o.Light2, areas);
+                    appearance = ap.Family;
+                    light = ap.Light;
+                }
+                else
+                    appearance = randomizer.Apply(appearanceSeed, o.HeldOutAppearance, areas);
                 families.Add(appearance);
                 zones.RebuildOverlay();
                 Physics.SyncTransforms();
@@ -414,7 +500,10 @@ namespace BMB.Editor
                 for (var i = 0; i < o.Posed; i++)
                 {
                     if (i % FramesPerLevel == 0)
-                        NewLevel(Seed(2, levelCounter), Seed(3, levelCounter++));
+                    {
+                        var lc = levelCounter++;
+                        NewLevel(Seed(2, lc), Seed(3, lc), o.Round2 ? o.Families2[lc % o.Families2.Length] : null);
+                    }
                     var policy = i % 2 == 0 ? "v1" : "v2";
                     var pq = policy == "v1" ? q.V1 : q.V2;
                     var half = size / 2f - 1.5f;
@@ -460,10 +549,13 @@ namespace BMB.Editor
                 public Vector3 Cmd;
                 public bool Active = true;
                 public bool Fell;
+                public int Frames;
                 public GameObject Robot, ControllerGo;
             }
 
-            IEnumerable<int> Walking()
+            IEnumerable<int> Walking() => o.Round2 ? WalkingRound2() : WalkingBatched();
+
+            IEnumerable<int> WalkingBatched()
             {
                 var perFrame = Mathf.RoundToInt(1f / itf.Timing.PolicyDt / spec.RateHz);
                 var frameCountPerEpisode = Mathf.RoundToInt(o.EpisodeSeconds * spec.RateHz);
@@ -484,60 +576,117 @@ namespace BMB.Editor
                         var tile = tiles[order[k % order.Count]];
                         w.Cmd = new Vector3(Lerp(rng, 0.3f, 1.0f), Lerp(rng, -0.2f, 0.2f), Lerp(rng, -0.5f, 0.5f));
                         var pos = new Vector3(tile.centre.x, 0f, tile.centre.y);
-                        w.Robot = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
-                        w.Robot.name = $"Go2_{w.Episode}";
-                        w.Robot.transform.SetPositionAndRotation(new Vector3(pos.x, itf.InitBaseHeight + 0.1f, pos.z), Quaternion.Euler(0f, Lerp(rng, -180f, 180f), 0f));
-                        var body = w.Robot.GetComponent<Go2Body>();
-                        body.ApplyRuntimeSettings();
-                        w.ControllerGo = new GameObject($"Go2Controller_{w.Episode}") { hideFlags = HideFlags.DontSave };
-                        w.Controller = w.ControllerGo.AddComponent<Go2Controller>();
-                        w.Controller.Configure(body, w.Policy == "v1" ? "rough" : "v2", resetAfterFall: false, footFrictionMu: 0f, sharedPolicy: policies[w.Policy]);
-                        w.Controller.ExternallyStepped = true;
-                        w.Controller.CommandOverride = w.Cmd;
-                        w.Controller.Zones = zones;
-                        Physics.SyncTransforms();
-                        w.Controller.Initialize();
-                        var captured = w;
-                        w.Controller.Fell += (c, reason) => captured.Fell = true;
-                        w.Base = BaseTransform(w.Robot);
-                        w.Camera = RgbCamera.Attach(w.Robot.transform, itf);
-                        w.Camera.Cam.backgroundColor = rig.Camera.Cam.backgroundColor;
+                        Spawn(prefab, w, pos, Lerp(rng, -180f, 180f));
                         walkers.Add(w);
                     }
-                    Physics.SyncTransforms();
-                    var half = size / 2f - 1f;
-                    for (var f = 1; f <= frameCountPerEpisode && walkers.Any(w => w.Active); f++)
-                    {
-                        for (var s = 0; s < perFrame * decim; s++)
-                        {
-                            foreach (var w in walkers)
-                                if (w.Active)
-                                    w.Controller.ControlStep();
-                            Physics.defaultPhysicsScene.Simulate(itf.Timing.PhysicsDt);
-                        }
-                        foreach (var w in walkers)
-                        {
-                            if (!w.Active)
-                                continue;
-                            var p = w.Base.position;
-                            if (w.Fell || Mathf.Abs(p.x) > half || Mathf.Abs(p.z) > half)
-                            {
-                                w.Active = false;
-                                w.Robot.SetActive(false);
-                                continue;
-                            }
-                            WriteFrame(w.Camera, "walk", w, f / spec.RateHz);
-                        }
+                    foreach (var f in RunWalkers(walkers, frameCountPerEpisode, perFrame, decim))
                         yield return f;
+                    DestroyWalkers(walkers);
+                    episode += n;
+                    batch++;
+                }
+            }
+
+            /// <summary>Round 2 (§14.8 item 4): every episode has its own new level and appearance, one walker, one family; the
+            /// policy alternates v1 / v2 within a family. Only full-length episodes (no fall, still in the arena) count towards a
+            /// family's quota; the others stay in the data but are redone, until every family has its count.</summary>
+            IEnumerable<int> WalkingRound2()
+            {
+                var perFrame = Mathf.RoundToInt(1f / itf.Timing.PolicyDt / spec.RateHz);
+                var frameCountPerEpisode = Mathf.RoundToInt(o.EpisodeSeconds * spec.RateHz);
+                var decim = itf.Timing.Decimation;
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(Go2Setup.PrefabPath);
+                var fams = o.Families2;
+                var done = new int[fams.Length];
+                var started = 0;
+                while (done.Any(d => d < o.EpisodesPerFamily) && started < 8 * fams.Length * o.EpisodesPerFamily)
+                {
+                    var fi = Array.IndexOf(done, done.Where(d => d < o.EpisodesPerFamily).Min());
+                    NewLevel(Seed(4, started), Seed(5, started), fams[fi]);
+                    var rng = new System.Random(Seed(6, started));
+                    var tile = tiles[rng.Next(tiles.Count)];
+                    var w = new Walker { Policy = done[fi] % 2 == 0 ? "v1" : "v2", Episode = started };
+                    w.Cmd = new Vector3(Lerp(rng, 0.3f, 1.0f), Lerp(rng, -0.2f, 0.2f), Lerp(rng, -0.5f, 0.5f));
+                    Spawn(prefab, w, new Vector3(tile.centre.x, 0f, tile.centre.y), Lerp(rng, -180f, 180f));
+                    var walkers = new List<Walker> { w };
+                    foreach (var f in RunWalkers(walkers, frameCountPerEpisode, perFrame, decim))
+                        yield return f;
+                    if (w.Active && w.Frames == frameCountPerEpisode)
+                        done[fi]++;
+                    else
+                        walksEnded++;
+                    DestroyWalkers(walkers);
+                    started++;
+                    episodesByFamily = fams.Zip(done, (f, d) => (f, d)).ToDictionary(x => x.f, x => x.d);
+                }
+                walksStarted = started;
+                if (done.Any(d => d < o.EpisodesPerFamily))
+                    UnityEngine.Debug.LogWarning($"[BMB] {o.Split}: stopped after {started} episodes, quotas not reached: {string.Join(", ", fams.Zip(done, (f, d) => f + "=" + d))}");
+            }
+
+            int walksStarted, walksEnded;
+            Dictionary<string, int> episodesByFamily;
+
+            void Spawn(GameObject prefab, Walker w, Vector3 pos, float yawDeg)
+            {
+                w.Robot = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
+                w.Robot.name = $"Go2_{w.Episode}";
+                w.Robot.transform.SetPositionAndRotation(new Vector3(pos.x, itf.InitBaseHeight + 0.1f, pos.z), Quaternion.Euler(0f, yawDeg, 0f));
+                var body = w.Robot.GetComponent<Go2Body>();
+                body.ApplyRuntimeSettings();
+                w.ControllerGo = new GameObject($"Go2Controller_{w.Episode}") { hideFlags = HideFlags.DontSave };
+                w.Controller = w.ControllerGo.AddComponent<Go2Controller>();
+                w.Controller.Configure(body, w.Policy == "v1" ? "rough" : "v2", resetAfterFall: false, footFrictionMu: 0f, sharedPolicy: policies[w.Policy]);
+                w.Controller.ExternallyStepped = true;
+                w.Controller.CommandOverride = w.Cmd;
+                w.Controller.Zones = zones;
+                Physics.SyncTransforms();
+                w.Controller.Initialize();
+                var captured = w;
+                w.Controller.Fell += (c, reason) => captured.Fell = true;
+                w.Base = BaseTransform(w.Robot);
+                w.Camera = RgbCamera.Attach(w.Robot.transform, itf);
+                w.Camera.Cam.backgroundColor = rig.Camera.Cam.backgroundColor;
+            }
+
+            IEnumerable<int> RunWalkers(List<Walker> walkers, int frameCountPerEpisode, int perFrame, int decim)
+            {
+                Physics.SyncTransforms();
+                var half = size / 2f - 1f;
+                for (var f = 1; f <= frameCountPerEpisode && walkers.Any(w => w.Active); f++)
+                {
+                    for (var s = 0; s < perFrame * decim; s++)
+                    {
+                        foreach (var w in walkers)
+                            if (w.Active)
+                                w.Controller.ControlStep();
+                        Physics.defaultPhysicsScene.Simulate(itf.Timing.PhysicsDt);
                     }
                     foreach (var w in walkers)
                     {
-                        w.Controller.Shutdown();
-                        UnityEngine.Object.DestroyImmediate(w.ControllerGo);
-                        UnityEngine.Object.DestroyImmediate(w.Robot);
+                        if (!w.Active)
+                            continue;
+                        var p = w.Base.position;
+                        if (w.Fell || Mathf.Abs(p.x) > half || Mathf.Abs(p.z) > half)
+                        {
+                            w.Active = false;
+                            w.Robot.SetActive(false);
+                            continue;
+                        }
+                        w.Frames++;
+                        WriteFrame(w.Camera, "walk", w, f / spec.RateHz);
                     }
-                    episode += n;
-                    batch++;
+                    yield return f;
+                }
+            }
+
+            static void DestroyWalkers(List<Walker> walkers)
+            {
+                foreach (var w in walkers)
+                {
+                    w.Controller.Shutdown();
+                    UnityEngine.Object.DestroyImmediate(w.ControllerGo);
+                    UnityEngine.Object.DestroyImmediate(w.Robot);
                 }
             }
 
@@ -545,12 +694,19 @@ namespace BMB.Editor
             {
                 var i = frameCount++;
                 var name = i.ToString("D6");
-                WritePng(Path.Combine(dir, "rgb", name + ".png"), cam.Capture(), rgbTex, false);
-                WritePng(Path.Combine(dir, "label", name + ".png"), cam.Labels(zones), labelTex, true);
+                var rgbBytes = cam.Capture();
+                var labelBytes = cam.Labels(zones);
+                WritePng(Path.Combine(dir, "rgb", name + ".png"), rgbBytes, rgbTex, false);
+                WritePng(Path.Combine(dir, "label", name + ".png"), labelBytes, labelTex, true);
                 cam.Pose(out var pos, out var quat);
                 var sb = new StringBuilder(kind == "walk" ? 600 + 3 * 37 * 47 * 8 : 300);
                 sb.Append("{\"i\":").Append(i).Append(",\"kind\":\"").Append(kind).Append("\",\"rgb\":\"rgb/").Append(name).Append(".png\",\"label\":\"label/")
                   .Append(name).Append(".png\",\"camera\":").Append(Pose(pos, quat)).Append(",\"appearance\":\"").Append(appearance).Append('"');
+                if (o.Round2)
+                    sb.Append(",\"light\":{\"elevation_deg\":").Append(F(light.ElevationDeg)).Append(",\"azimuth_deg\":").Append(F(light.AzimuthDeg))
+                      .Append(",\"intensity\":").Append(F(light.Intensity)).Append(",\"kelvin\":").Append(F(light.Kelvin))
+                      .Append(",\"ambient\":").Append(F(light.Ambient)).Append("},\"ice_contrast\":")
+                      .Append(F(IceContrast(rgbBytes, labelBytes, spec.Camera.Width, spec.Camera.Height)));
                 if (w != null)
                 {
                     var bp = IsaacFrame.PolarToIsaac(w.Base.position);
