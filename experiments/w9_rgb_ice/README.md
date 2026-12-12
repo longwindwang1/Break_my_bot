@@ -1,9 +1,16 @@
 # W9: RGB visible-ice model (front camera → terrain-risk ice input)
 
-**Status (2026-12-10).**
-- **Done (Linux side):** code, tests and a synthetic end-to-end smoke run, all CPU-only.
-- **Waiting for:** the Unity data (`docs/unity_handoff.md` §14.1–14.5).
-- **Results:** none yet.
+**Status (2026-12-12).**
+- **Done:**
+  - Unity data (§14.1–14.5): 41.5k frames, checked against the Linux conventions;
+  - training: 33 min on CPU;
+  - offline evaluation, the threshold (written to the yaml), ONNX export and the Unity reference.
+  - [Results](#results-2026-12-12).
+- **Primary rule (offline):** passes. On held-out appearances, memory BEV F1 at 0.75–1.2 m is 0.378 for `rgb` and 0.084
+  for `colour`: +0.294 [+0.214, +0.380].
+- **Weak point:** on held-out appearances the model over-fires on ground. It slows 34 % of the time where the
+  privileged flag slows 19 %, though it keeps 97 % of the privileged slowdowns.
+- **Open:** the closed loop (rule 3) needs Unity §12 (the terrain-risk runner) and §14.6–14.7.
 - **Design and sources:** `docs/rgb_model_design.md`. **Spec:** yaml `rgb_ice`.
 
 ## Question
@@ -86,3 +93,120 @@ $PY -m pytest -k rgb -v
   reference, and a reference reproduction check.
   - Every stage ran and every metric was produced.
   - The numbers mean nothing: the renderer is a toy and the training was tiny.
+
+## Results (2026-12-12)
+### Data (Unity §14.5, made on the Windows machine, copied as `rgb_data.zip` to `logs/rgb_data/`)
+| split | posed | walking frames (episodes × 75) | hidden ice | appearance families |
+|---|---:|---:|---:|---|
+| `train` | 20 000 | 2 213 | 0 | checker, noise, speckle, tiles |
+| `val` | 2 000 | 1 516 | 0 | noise, speckle, tiles (walking: tiles only) |
+| `test` | 1 000 | 6 736 | 0.5 | training families, new levels |
+| `test_appearance` | 1 000 | 6 943 | 0.5 | held out: cells+light, stripes+light |
+| `check` | 60 | 75 | 0.5 | noise (the §14.5 pre-check split) |
+
+The manifests record the generator commit `65eaaa4` (Windows; not yet on GitHub when this was written).
+Their yaml sha256 is the current yaml with CRLF line endings, so the content is the same.
+
+**Checks** (`models/rgb_ice/check_data.py`, 400 frames per split):
+- No missing files. Images are 320 × 180. Label codes are 0 / 1 / 2 only: about 46 % ground, 3–6 % visible ice,
+  49 % other (mostly sky).
+- **Camera = base × yaml mount** on walking frames: max error 1.3e-5 m and 3e-6°.
+- **Labels agree with the projection.** Window points projected with `camera.project` land on label pixels of their
+  ice code:
+
+  | window code | label code | overall | 0.75–1.2 m corridor |
+  |---|---|---:|---:|
+  | visible ice | ice | 95 % | 99 % |
+  | ground | ground | 97–99.5 % | 99.7–99.9 % |
+  | hidden ice | ground | 99 % | 99.7–100 % |
+
+- **Rendering of hidden ice.** It is not rendered: the trained model fires on it as often as on ground (6.2 vs 6.4 %
+  of points above threshold on `test`).
+- Sample frames were inspected by eye. The blue non-slippery distractors are labelled ground.
+
+### Training
+`python -m models.rgb_ice.train --data logs/rgb_data/train --val logs/rgb_data/val --name w9_rgb`
+- Run `logs/rgb_ice/2026-12-12_00-12-09_w9_rgb`: CPU with 8 threads, 30 epochs, 20 824 iterations, 33 min, seed 0.
+- Best val pixel ice IoU 0.553 (P 0.69, R 0.73) at iteration 11 798.
+- **Threshold:** 0.45, the maximum val memory F1 at 0.75–1.2 m. It is written to yaml `rgb_ice.threshold`.
+- Export: `export/models/go2_rgb_ice.onnx` (174 kB), reference `experiments/w3_reference/go2_rgb_ice.json`.
+  - `pytest models/rgb_ice export/test_rgb_parity.py`: 16 passed.
+  - The reference now computes its projections from the float32 points it stores. Before, one value differed by
+    1.2e-6 against the 1e-6 tolerance.
+
+### Offline results (`results.json`, `summary.md`)
+**Memory BEV F1 by distance ahead** (TinySeg at 0.45; colour = HSV box fitted on `train`, its train pixel IoU is
+0.12):
+
+| band | `test`: rgb | `test`: colour | `test`: rgb AUROC | `test_appearance`: rgb | `test_appearance`: colour | `test_appearance`: rgb AUROC |
+|---|---:|---:|---:|---:|---:|---:|
+| behind 0.75 m | 0.535 | 0.088 | 0.77 | 0.379 | 0.083 | 0.75 |
+| **0.75–1.2 m** | **0.587** | 0.085 | 0.82 | **0.378** | 0.084 | 0.82 |
+| 1.2–2.0 m | 0.626 | 0.086 | 0.88 | 0.386 | 0.085 | 0.82 |
+| 2.0–3.3 m | 0.495 | 0.079 | 0.78 | 0.378 | 0.081 | 0.76 |
+
+- **Rule 1 (primary): passes.** On `test_appearance`, rgb − colour = **+0.294 [+0.214, +0.380]** (96 episodes). On
+  `test` it is +0.502 [+0.425, +0.574].
+- **Pixels** (ice IoU / precision / recall):
+
+  | split | rgb | colour |
+  |---|---|---|
+  | val | 0.553 / 0.69 / 0.73 | |
+  | `test` | 0.377 / 0.46 / 0.68 | 0.050 |
+  | `test_appearance` | 0.257 / 0.28 / 0.73 | 0.046 |
+
+  Recall holds up. Precision is what falls on new levels and new appearances.
+- **Window points** (600 walking frames per split; share above 0.45):
+
+  | split | visible ice | ground | hidden ice |
+  |---|---:|---:|---:|
+  | `test` | 81 % | 6.4 % | 6.2 % |
+  | `test_appearance` | 83 % | 12.2 % | 15.1 % |
+
+**Rule 2 (descriptive): slowdown decisions of the deployed rule** (v1 `ice_excess`, v2 `total`), against
+`privileged`:
+
+| split | arm | slowdown rate | agreement | privileged slowdowns kept |
+|---|---|---:|---:|---:|
+| `test` | privileged | 17.4 % | 1 | 1 |
+| | **rgb** | 22.8 % | **0.928** | **94.6 %** |
+| | colour | 34.3 % | 0.725 | 69.6 % |
+| | none | 10.4 % | 0.928 | 59.0 % |
+| `test_appearance` | privileged | 19.4 % | 1 | 1 |
+| | **rgb** | 34.2 % | 0.839 | **96.7 %** |
+| | colour | 31.0 % | 0.775 | 72.0 % |
+| | none | 13.1 % | **0.936** | 67.1 % |
+
+- rgb − colour agreement: +0.202 [+0.122, +0.285] on `test`, and +0.064 [−0.032, +0.157] on `test_appearance`.
+- **How to read it.** Slowdowns are a minority, so plain agreement favours never slowing for ice (`none`). The useful
+  pair of numbers is the slowdowns kept and the extra slowdowns.
+  - rgb keeps nearly all the privileged slowdowns, 95–97 %, where `none` keeps 59–67 %.
+  - It adds extra slowdowns: 23 % vs 17 % on training appearances, but 34 % vs 19 % on held-out ones. About 45 % of its
+    slowdowns there are ones the privileged flag would not make.
+
+**Per appearance family** (`per_family.py`, `per_family.json`; pixel ice IoU / precision):
+
+| split | family, frame kind | IoU / P |
+|---|---|---|
+| val | tiles, walking | 0.58 / 0.81 |
+| val | speckle, posed | 0.67 / 0.82 |
+| `test` | tiles, walking | 0.57 / 0.67 |
+| `test` | noise, walking | 0.54 / 0.59 |
+| `test` | speckle, walking | 0.22 / 0.28 |
+| `test` | checker, walking | 0.31 / 0.50 |
+| `test_appearance` | cells+light, walking | 0.26 / 0.28 |
+| `test_appearance` | stripes+light, walking | 0.19 / 0.21 |
+| `test_appearance` | stripes+light, posed | 0.50 / 0.67 |
+
+The false positives concentrate in some families' walking frames, held-out and training families alike. Val's
+walking frames were all `tiles`, so model selection never saw that weakness.
+
+### Conclusion so far
+- **The camera model does what the colour box cannot.** It finds the ice in the slowdown corridor (BEV F1 0.38–0.59
+  vs 0.08), and it keeps 95–97 % of the privileged flag's slowdowns.
+- **Its cost is extra slowdowns under unseen appearances**: 34 % of the time vs 19 %.
+- **Rule 3, the closed loop, decides whether that trade is worth it.** It needs Unity §12 (terrain-risk runner) and
+  §14.6–14.7.
+- **Improvements, untested.** Neither has been tried yet:
+  1. more appearance families and walking frames in train and val (val walks were one family);
+  2. requiring two observations before a memory cell counts as ice.

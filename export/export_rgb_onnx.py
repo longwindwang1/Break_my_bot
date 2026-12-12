@@ -108,7 +108,8 @@ def write_reference(onnx_path: Path, split_dir: Path, out: Path = REF, n_frames:
         bp, _ = pose(fr["base"])
         yaw = float(quat_yaw(np.asarray(fr["base"]["quat_wxyz"])))
         heights = np.asarray(fr["window"]["height"], np.float64)
-        pts = window_points(bp[0], bp[1], yaw, heights, lay)
+        # the reference stores float32 points (arr): compute from exactly those, so the file is self-consistent
+        pts = window_points(bp[0], bp[1], yaw, heights, lay).astype(np.float32).astype(np.float64)
         cp, cR = pose(fr["camera"])
         occ = np.asarray(fr["window"]["occluded"], bool)
         p, rng, seen = observe(cam, cp, cR, pts, probs[0, 1], occ)

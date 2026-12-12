@@ -1,0 +1,86 @@
+{
+ "val/noise/posed": {
+  "frames": 400,
+  "ice_iou": 0.39440423411015413,
+  "ice_precision": 0.42506533683088693,
+  "ice_recall": 0.8453869792303785,
+  "ice_share": 0.05854361979166667
+ },
+ "val/speckle/posed": {
+  "frames": 400,
+  "ice_iou": 0.6711384495094216,
+  "ice_precision": 0.8244782465719901,
+  "ice_recall": 0.7830134618387558,
+  "ice_share": 0.05975933159722222
+ },
+ "val/tiles/posed": {
+  "frames": 1200,
+  "ice_iou": 0.5923376467534702,
+  "ice_precision": 0.730105626030979,
+  "ice_recall": 0.7584022562731646,
+  "ice_share": 0.05489837962962963
+ },
+ "val/tiles/walk": {
+  "frames": 1516,
+  "ice_iou": 0.5834542652707925,
+  "ice_precision": 0.8068780716634437,
+  "ice_recall": 0.6781565498691327,
+  "ice_share": 0.05440365270448549
+ },
+ "test/checker/walk": {
+  "frames": 397,
+  "ice_iou": 0.30707080770868345,
+  "ice_precision": 0.49722715173025733,
+  "ice_recall": 0.4453500619193998,
+  "ice_share": 0.03873797404142178
+ },
+ "test/noise/posed": {
+  "frames": 1000,
+  "ice_iou": 0.2945828073230628,
+  "ice_precision": 0.3499774660680909,
+  "ice_recall": 0.6504892510228849,
+  "ice_share": 0.02673623263888889
+ },
+ "test/noise/walk": {
+  "frames": 963,
+  "ice_iou": 0.5432383985398945,
+  "ice_precision": 0.5884655384070161,
+  "ice_recall": 0.8760575027193106,
+  "ice_share": 0.036015724154840195
+ },
+ "test/speckle/walk": {
+  "frames": 2529,
+  "ice_iou": 0.2176613717082843,
+  "ice_precision": 0.27717201467217395,
+  "ice_recall": 0.503417039422436,
+  "ice_share": 0.029064120095777867
+ },
+ "test/tiles/walk": {
+  "frames": 2847,
+  "ice_iou": 0.57421251506911,
+  "ice_precision": 0.6706097322896553,
+  "ice_recall": 0.7997855034886866,
+  "ice_share": 0.0308005624829255
+ },
+ "test_appearance/cells+light/walk": {
+  "frames": 5156,
+  "ice_iou": 0.2547906146286832,
+  "ice_precision": 0.27456121153449325,
+  "ice_recall": 0.7796564078723625,
+  "ice_share": 0.026559870242866993
+ },
+ "test_appearance/stripes+light/posed": {
+  "frames": 1000,
+  "ice_iou": 0.49599045163840183,
+  "ice_precision": 0.672266592805878,
+  "ice_recall": 0.6541665370894438,
+  "ice_share": 0.03517046875
+ },
+ "test_appearance/stripes+light/walk": {
+  "frames": 1787,
+  "ice_iou": 0.18707244263981893,
+  "ice_precision": 0.21030798493409655,
+  "ice_recall": 0.6286969120709952,
+  "ice_share": 0.02467560856183548
+ }
+}
