@@ -383,4 +383,63 @@ namespace BMB.Editor.Mcp
             return PilotMcp.Ok("pilot settings", new { veto = pilot.Veto, guard = pilot.Guard, veto_fall_prob = pilot.VetoFallProb, engaged = pilot.Engaged });
         }
     }
+
+    [McpForUnityTool("robot_look", Description =
+        "Break My Bot AI pilot: take a picture with the Go2's front camera (the URDF front_camera mount, 33 cm ahead of the " +
+        "base centre, 4 cm up, fixed to the body so it tilts with it). Writes a PNG under logs/unity_vision/ and returns its " +
+        "absolute path (open it with your image reader) plus the camera pose and field of view. The picture shows the game " +
+        "world as rendered: obstacles, painted ice, and deceptive covers that look like ground; HUD overlays (goal ring, " +
+        "paths, ghost) are hidden. Does not move the robot. " + PilotMcp.Frames)]
+    public static class RobotLook
+    {
+        public class Parameters
+        {
+            [ToolParameter("Image width in pixels (default 320, max 1280)", Required = false, DefaultValue = "320")] public int width { get; set; }
+            [ToolParameter("Image height in pixels (default 240, max 960)", Required = false, DefaultValue = "240")] public int height { get; set; }
+            [ToolParameter("Vertical field of view in degrees (default 70)", Required = false, DefaultValue = "70")] public float fov_deg { get; set; }
+            [ToolParameter("Extra downward tilt in degrees on top of the mount (default 0; 20–30 to see the ground just ahead)", Required = false, DefaultValue = "0")] public float pitch_down_deg { get; set; }
+        }
+
+        public static object HandleCommand(JObject @params)
+        {
+            var pilot = PilotMcp.Find(out var error);
+            if (pilot == null)
+                return error;
+            var ego = EgoCamera.Ensure(pilot.Controller.Body);
+            var w = PilotMcp.I(@params, "width");
+            var h = PilotMcp.I(@params, "height");
+            ego.Configure(w.HasValue ? Mathf.Min(w.Value, 1280) : null, h.HasValue ? Mathf.Min(h.Value, 960) : null,
+                PilotMcp.F(@params, "fov_deg"), PilotMcp.F(@params, "pitch_down_deg"));
+            var t = Time.timeAsDouble;
+            var file = System.IO.Path.Combine(RepoPaths.RepoRoot, "logs", "unity_vision",
+                $"look_{DateTime.Now:yyyyMMdd_HHmmss}_{t:F2}s.png");
+            string path;
+            try
+            {
+                path = ego.CaptureToFile(file);
+            }
+            catch (Exception e)
+            {
+                return new ErrorResponse("capture_failed", new { message = e.Message });
+            }
+            ego.Pose(out var pos, out var rot);
+            var p = IsaacFrame.PolarToIsaac(pos);
+            var fwd = IsaacFrame.PolarToIsaac(rot * Vector3.forward);
+            return new SuccessResponse("picture taken", new
+            {
+                path,
+                width = ego.Width,
+                height = ego.Height,
+                vertical_fov_deg = ego.VerticalFov,
+                horizontal_fov_deg = 2f * Mathf.Atan(Mathf.Tan(ego.VerticalFov * Mathf.Deg2Rad / 2f) * ego.Width / ego.Height) * Mathf.Rad2Deg,
+                camera = new
+                {
+                    x = p.x, y = p.y, z = p.z,
+                    yaw_deg = Mathf.Atan2(fwd.y, fwd.x) * Mathf.Rad2Deg,
+                    pitch_down_deg = -Mathf.Asin(Mathf.Clamp(fwd.z, -1f, 1f)) * Mathf.Rad2Deg,
+                },
+                sim_time_s = t,
+            });
+        }
+    }
 }

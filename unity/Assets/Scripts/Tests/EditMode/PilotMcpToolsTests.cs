@@ -24,7 +24,7 @@ namespace BMB.Tests
         }
 
         static readonly string[] ToolNames =
-            { "robot_observe", "robot_walk_to", "robot_move", "robot_stop", "robot_wait", "robot_imagine", "challenge_start", "challenge_status", "pilot_config" };
+            { "robot_observe", "robot_walk_to", "robot_move", "robot_stop", "robot_wait", "robot_imagine", "challenge_start", "challenge_status", "pilot_config", "robot_look" };
 
         [Test]
         public void Tools_are_registered_with_explicit_names_and_handlers()
